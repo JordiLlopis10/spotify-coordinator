@@ -1,0 +1,9 @@
+{
+  "wait_seconds": 1,
+  "debounce_seconds": 1,
+  "button_timeout_seconds": 60,
+  "poll_seconds": 1,
+  "video_apps": ["chrome", "msedge", "firefox"],
+  "spotify_app": "spotify",
+  "button_text": "▶ Reanudar Spotify"
+}

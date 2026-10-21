@@ -1,0 +1,137 @@
+"""Lógica de coordinación vídeo <-> Spotify.
+
+Es lógica pura: no importa winrt ni tkinter. El reloj se inyecta (parámetro
+`now`) para poder probarla de forma determinista.
+"""
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from typing import Callable
+
+from config import Config
+
+log = logging.getLogger("controller")
+
+PLAYING = "playing"
+PAUSED = "paused"   # Paused, Stopped, Closed...: cualquier cosa que no sea Playing
+NONE = "none"       # no hay sesión
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    video: str    # PLAYING | PAUSED | NONE
+    spotify: str  # PLAYING | PAUSED | NONE
+
+
+@dataclass
+class Actions:
+    show_button: Callable[[], None]
+    hide_button: Callable[[], None]
+    pause_spotify: Callable[[], None]
+    play_spotify: Callable[[], None]
+
+
+class Controller:
+    def __init__(self, cfg: Config, actions: Actions) -> None:
+        self._cfg = cfg
+        self._act = actions
+        self._snap = Snapshot(NONE, NONE)
+        self._video_seen = False
+        # Estado "aceptado" (ya filtrado por debounce) y candidato en curso.
+        self._accepted: bool | None = None  # True = el vídeo suena
+        self._accepted_since = 0.0
+        self._cand = False
+        self._cand_since = 0.0
+        # Botón
+        self._shown = False
+        self._offered = False  # ya se ofreció en esta pausa; no repetir
+        self._last_interaction = 0.0
+
+    # ---- entradas -------------------------------------------------------
+    def update(self, snap: Snapshot, now: float) -> None:
+        """Nueva foto del estado multimedia (por evento o por polling)."""
+        if snap != self._snap:
+            log.debug("Estado: vídeo=%s spotify=%s", snap.video, snap.spotify)
+        self._snap = snap
+        if snap.video != NONE:
+            self._video_seen = True
+        raw = snap.video == PLAYING
+        if self._accepted is None:
+            # Arranque: se acepta el estado inicial sin esperar al debounce.
+            self._cand, self._cand_since = raw, now
+            self._accept(raw, now)
+        elif raw != self._cand:
+            self._cand, self._cand_since = raw, now
+        self._evaluate(now)
+
+    def tick(self, now: float) -> None:
+        """Avanza los temporizadores (debounce, espera, autocierre)."""
+        self._evaluate(now)
+
+    def button_clicked(self, now: float) -> None:
+        if not self._shown:
+            return
+        log.info("Botón pulsado: reanudando Spotify")
+        self._act.play_spotify()
+        self._hide()
+
+    def button_dismissed(self, now: float) -> None:
+        """El usuario cierra el botón con la ✕: sin música hasta la próxima pausa."""
+        if not self._shown:
+            return
+        log.info("Botón descartado por el usuario")
+        self._hide()
+
+    def button_interaction(self, now: float) -> None:
+        """El usuario mueve el ratón por el botón: reinicia el autocierre."""
+        self._last_interaction = now
+
+    # ---- internos -------------------------------------------------------
+    def _accept(self, playing: bool, now: float) -> None:
+        self._accepted = playing
+        self._accepted_since = self._cand_since
+        if playing:
+            log.info("Vídeo: Playing")
+            if self._shown:
+                self._hide()
+            if self._snap.spotify == PLAYING:
+                log.info("Vídeo sonando y Spotify sonando: pausando Spotify")
+                self._act.pause_spotify()
+        else:
+            log.info("Vídeo: pausado/detenido (esperando %.0f s)", self._cfg.wait_seconds)
+            self._offered = False
+
+    def _hide(self) -> None:
+        self._shown = False
+        self._offered = True
+        self._act.hide_button()
+
+    def _evaluate(self, now: float) -> None:
+        if self._accepted is None:
+            return
+        if self._cand != self._accepted and now - self._cand_since >= self._cfg.debounce_seconds:
+            self._accept(self._cand, now)
+        if self._accepted:
+            return
+
+        if self._shown:
+            if self._snap.spotify != PAUSED:
+                log.info("Spotify ya no está en pausa/ya no hay sesión: cerrando botón")
+                self._hide()
+            elif now - self._last_interaction >= self._cfg.button_timeout_seconds:
+                log.info("Botón cerrado por inactividad (%.0f s)", self._cfg.button_timeout_seconds)
+                self._hide()
+            return
+
+        if (
+            not self._offered
+            and self._video_seen
+            and self._snap.spotify == PAUSED
+            and now - self._accepted_since >= self._cfg.wait_seconds
+        ):
+            log.info("Mostrando botón 'Reanudar Spotify'")
+            self._shown = True
+            self._offered = True
+            self._last_interaction = now
+            self._act.show_button()

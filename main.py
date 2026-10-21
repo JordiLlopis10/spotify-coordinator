@@ -1,0 +1,99 @@
+"""Coordina Spotify con el vídeo de clase (ver README.md)."""
+from __future__ import annotations
+
+import asyncio
+import ctypes
+import logging
+import logging.handlers
+import sys
+import time
+from pathlib import Path
+
+from config import load_config
+from controller import Actions, Controller
+from media import MediaWatcher
+from ui import ButtonUI
+
+TICK_SECONDS = 0.25
+LOG_FILE = Path(__file__).with_name("spotify_coordinator.log")
+
+
+def setup_logging() -> None:
+    fmt = logging.Formatter("%(asctime)s.%(msecs)03d %(levelname)-7s %(name)s: %(message)s",
+                            "%H:%M:%S")
+    handler: logging.Handler
+    if sys.stderr is None:  # pythonw: sin consola, se registra en fichero
+        handler = logging.handlers.RotatingFileHandler(
+            LOG_FILE, maxBytes=500_000, backupCount=1, encoding="utf-8")
+    else:
+        handler = logging.StreamHandler()
+    handler.setFormatter(fmt)
+    logging.basicConfig(level=logging.DEBUG if "--debug" in sys.argv else logging.INFO,
+                        handlers=[handler])
+
+
+def acquire_single_instance():
+    """Evita lanzar dos copias (p. ej. arranque con Windows + manual)."""
+    handle = ctypes.windll.kernel32.CreateMutexW(None, False, "Local\\SpotifyVideoCoordinator")
+    if ctypes.windll.kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+        return None
+    return handle
+
+
+async def amain() -> None:
+    cfg = load_config()
+    log = logging.getLogger("main")
+    loop = asyncio.get_running_loop()
+
+    controller: Controller
+    watcher: MediaWatcher
+    ui = ButtonUI(
+        cfg.button_text,
+        on_click=lambda: loop.call_soon_threadsafe(
+            lambda: controller.button_clicked(time.monotonic())),
+        on_close=lambda: loop.call_soon_threadsafe(
+            lambda: controller.button_dismissed(time.monotonic())),
+        on_interaction=lambda: loop.call_soon_threadsafe(
+            lambda: controller.button_interaction(time.monotonic())),
+    )
+    watcher = MediaWatcher(cfg, loop, lambda snap: controller.update(snap, time.monotonic()))
+    controller = Controller(cfg, Actions(
+        show_button=ui.show,
+        hide_button=ui.hide,
+        pause_spotify=watcher.pause_spotify,
+        play_spotify=watcher.play_spotify,
+    ))
+
+    ui.start()
+    await watcher.start()
+    log.info("Vigilando sesiones multimedia (vídeo: %s | música: %s). Ctrl+C para salir.",
+             "/".join(cfg.video_apps), cfg.spotify_app)
+
+    next_poll = 0.0
+    try:
+        while True:
+            now = time.monotonic()
+            if now >= next_poll:  # respaldo por si algún evento se pierde
+                watcher.refresh()
+                next_poll = now + cfg.poll_seconds
+            controller.tick(now)
+            await asyncio.sleep(TICK_SECONDS)
+    finally:
+        watcher.stop()
+        ui.stop()
+
+
+def main() -> int:
+    setup_logging()
+    if acquire_single_instance() is None:
+        logging.getLogger("main").error("Ya hay otra instancia en ejecución.")
+        return 1
+    try:
+        asyncio.run(amain())
+    except KeyboardInterrupt:
+        logging.getLogger("main").info("Saliendo.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
