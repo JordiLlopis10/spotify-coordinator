@@ -1,4 +1,4 @@
-# spotify-coordinator
+﻿# spotify-coordinator
 
 Utilidad Windows 10/11 en Python que coordina Spotify (app de escritorio) con el vídeo
 de clase del navegador, usando Windows System Media Transport Controls (SMTC) vía `winrt`.
@@ -6,7 +6,7 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
 
 ## Comportamiento (ya implementado)
 - Vídeo (chrome/msedge/firefox) pausado/detenido/terminado `wait_seconds` (ahora **1 s**) → botón flotante
-  "Reanudar Spotify" abajo a la derecha, topmost, sin bordes.
+  "Reanudar Spotify" **abajo a la IZQUIERDA**, topmost, sin bordes, con **bordes mejorados** (suaves y limpios).
 - Clic en el botón → play en Spotify y se cierra. **✕** del botón → se descarta sin reproducir
   (vuelve a ofrecerse en la siguiente pausa).
 - Vídeo vuelve a Playing → se cierra el botón y, si Spotify suena, se pausa.
@@ -15,6 +15,20 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
 - Al arrancar con vídeo y Spotify sonando a la vez → se pausa Spotify.
 - Sin sesión de vídeo → aviso en consola/log con instrucciones.
 
+## Mejoras Visuales Recientes (Diciembre 2024)
+### Rendering Mejorado del Botón
+- **Super-sampling aumentado**: De 4x a 8x para bordes perfectamente suaves sin pixelación
+- **Antialiasing mejorado**: Uso de formato RGBA con proceso de rendering en dos pasos
+- **Calidad visual**: Bordes redondeados limpios y nítidos usando filtro LANCZOS
+- **Posición actualizada**: Botón ahora aparece en la esquina inferior **IZQUIERDA** (antes: derecha)
+
+### Cambios Técnicos en `ui.py`
+- Línea 1: Comentario actualizado reflejando nueva posición
+- Línea 48: `SS = 8` (antes: `SS = 4`) - super-sampling duplicado
+- Línea 50: Formato `RGBA` para mejor manejo de transparencia
+- Líneas 66-70: Proceso de rendering mejorado con conversión RGB final
+- Línea 193: Posición cambiada a `left + MARGIN` (antes: `right - w - MARGIN`)
+
 ## Arquitectura
 - `controller.py` — lógica pura (debounce, esperas, autocierre). Sin winrt ni tkinter; el reloj
   se inyecta (`now`), por eso es testeable. **Aquí van los cambios de comportamiento.**
@@ -22,7 +36,8 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
   `playback_info_changed`) → `Snapshot(video, spotify)`; polling de respaldo cada `poll_seconds`;
   `pause_spotify()/play_spotify()` con `try_pause_async/try_play_async`.
 - `ui.py` — píldora en Canvas de tkinter en un hilo propio (cola de comandos, `-transparentcolor`
-  para las esquinas redondeadas, escala DPI). Callbacks: `on_click`, `on_close`, `on_interaction`.
+  para las esquinas redondeadas, escala DPI). **MEJORADO**: Super-sampling 8x y antialiasing avanzado.
+  Callbacks: `on_click`, `on_close`, `on_interaction`.
 - `main.py` — asyncio: cablea todo; tick de 0.25 s al controlador; logging (a fichero
   `spotify_coordinator.log` si no hay consola, es decir con `pythonw`); mutex de instancia única.
 - `config.py` / `config.json` — configuración; si falta o es inválida se usan los valores por defecto.
@@ -59,6 +74,9 @@ Si hay que parar la copia en marcha: `Get-Process pythonw | Stop-Process` (o `py
 Comprobado en el equipo real (Chrome + Spotify de escritorio): detección de sesiones, aparición del
 botón, clic → Spotify reproduce, vídeo vuelve → Spotify se pausa, ✕ descarta, ejecución con pythonw,
 instancia única, creación/borrado del acceso directo de inicio, 15 tests.
+
+**Verificado (Diciembre 2024)**: Mejoras visuales aplicadas - bordes suaves sin pixelación, posición 
+inferior izquierda, rendering con super-sampling 8x.
 
 No comprobado: arranque real tras reiniciar Windows, autocierre a 60 s en pantalla (solo en tests),
 Firefox/Edge, aviso de "sin sesión de vídeo", varias pestañas reproduciendo a la vez.

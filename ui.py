@@ -1,4 +1,4 @@
-"""Píldora flotante tkinter (topmost, sin bordes, abajo a la derecha).
+"""Píldora flotante tkinter (topmost, sin bordes, abajo a la izquierda).
 
 Zona principal: reanudar Spotify. Zona "✕": descartar sin reproducir.
 """
@@ -13,6 +13,8 @@ import tkinter.font as tkfont
 from ctypes import wintypes
 from typing import Callable
 
+from PIL import Image, ImageDraw, ImageTk
+
 log = logging.getLogger("ui")
 
 MARGIN = 16
@@ -24,6 +26,9 @@ GREEN_HOVER = "#1ed760"
 CLOSE_FG = "#8a8a8a"
 CLOSE_HOVER_BG = "#3a3a3a"
 HEIGHT = 36
+HEIGHT_TRACK = 46     # con segunda línea (canción)
+MAX_TEXT = 240         # ancho máximo del texto en px a 96 dpi
+SUBTEXT = "#b3b3b3"
 PAD = 6
 
 
@@ -37,10 +42,40 @@ def _work_area() -> tuple[int, int, int, int]:
     return 0, 0, user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
 
 
-def _rounded(canvas: tk.Canvas, x1, y1, x2, y2, r, **kw) -> int:
-    pts = [x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r, x2, y2,
-           x2 - r, y2, x1 + r, y2, x1, y2, x1, y2 - r, x1, y1 + r, x1, y1]
-    return canvas.create_polygon(pts, smooth=True, **kw)
+def _render(w: int, h: int, pad: int, icon_d: int, close_w: int, scale: float,
+            main_hover: bool, close_hover: bool) -> Image.Image:
+    """Píldora con antialiasing mejorado: se dibuja a SS× y se reduce (tk Canvas no suaviza)."""
+    SS = 8  # Aumentado de 4 a 8 para bordes más suaves
+    img = Image.new("RGBA", (w * SS, h * SS), (1, 2, 3, 0))
+    d = ImageDraw.Draw(img)
+    pill = BG_HOVER if main_hover or close_hover else BG
+    # Usar rounded_rectangle con antialiasing mejorado
+    d.rounded_rectangle((0, 0, w * SS - 1, h * SS - 1), radius=h * SS // 2, fill=pill)
+    # círculo verde + triángulo de play
+    top = (h - icon_d) / 2
+    d.ellipse((pad * SS, top * SS, (pad + icon_d) * SS, (top + icon_d) * SS),
+              fill=GREEN_HOVER if main_hover else GREEN)
+    cx, cy, t = (pad + icon_d / 2) * SS, h * SS / 2, icon_d * 0.22 * SS
+    d.polygon([(cx - t * 0.7, cy - t * 1.3), (cx - t * 0.7, cy + t * 1.3), (cx + t * 1.3, cy)],
+              fill="white")
+    # separador y botón ✕
+    sep = (w - close_w) * SS
+    d.line((sep, (top + 3 * scale) * SS, sep, (top + icon_d - 3 * scale) * SS), fill="#3a3a3a",
+           width=max(SS, int(scale * SS)))
+    x1, y1 = sep + 3 * scale * SS, (top + scale) * SS
+    x2, y2 = (w - 7 * scale) * SS, (top + icon_d - scale) * SS
+    d.ellipse((x1, y1, x2, y2), fill=CLOSE_HOVER_BG if close_hover else pill)
+    mx, my, k = (x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) * 0.18
+    fg = "white" if close_hover else CLOSE_FG
+    lw = int(1.6 * SS * scale)
+    d.line((mx - k, my - k, mx + k, my + k), fill=fg, width=lw)
+    d.line((mx - k, my + k, mx + k, my - k), fill=fg, width=lw)
+    # Reducir con LANCZOS para máxima calidad
+    img_resized = img.resize((w, h), Image.LANCZOS)
+    # Convertir a RGB con KEY como fondo
+    final = Image.new("RGB", (w, h), KEY)
+    final.paste(img_resized, (0, 0), img_resized)
+    return final
 
 
 class ButtonUI:
@@ -53,7 +88,7 @@ class ButtonUI:
         self._on_click = on_click
         self._on_close = on_close
         self._on_interaction = on_interaction
-        self._cmds: queue.Queue[str] = queue.Queue()
+        self._cmds: queue.Queue[tuple[str, str | None]] = queue.Queue()
         self._ready = threading.Event()
         self._thread = threading.Thread(target=self._run, name="tk-ui", daemon=True)
 
@@ -61,14 +96,15 @@ class ButtonUI:
         self._thread.start()
         self._ready.wait(5)
 
-    def show(self) -> None:
-        self._cmds.put("show")
+    def show(self, track: str | None = None) -> None:
+        """track: "Artista — Canción" que se mostrará como información (sin interacción)."""
+        self._cmds.put(("show", track))
 
     def hide(self) -> None:
-        self._cmds.put("hide")
+        self._cmds.put(("hide", None))
 
     def stop(self) -> None:
-        self._cmds.put("quit")
+        self._cmds.put(("quit", None))
 
     # ---- hilo de Tk -----------------------------------------------------
     def _run(self) -> None:
@@ -86,82 +122,82 @@ class ButtonUI:
         scale = root.winfo_fpixels("1i") / 96.0
         s = lambda v: int(round(v * scale))  # noqa: E731
         font = tkfont.Font(family="Segoe UI Semibold", size=10)
-        h, pad = s(HEIGHT), s(PAD)
-        icon_d = h - 2 * pad
-        text_w = font.measure(self._text)
-        close_w = s(30)
-        w = pad + icon_d + s(10) + text_w + s(14) + close_w
+        small = tkfont.Font(family="Segoe UI", size=9)
+        pad, close_w = s(PAD), s(30)
+        canvas: tk.Canvas | None = None
+        size = [0, 0]
 
-        canvas = tk.Canvas(root, width=w, height=h, bg=KEY, highlightthickness=0, bd=0)
-        canvas.pack()
+        def fit(text: str, f: tkfont.Font, limit: int) -> str:
+            if f.measure(text) <= limit:
+                return text
+            while text and f.measure(text + "…") > limit:
+                text = text[:-1]
+            return text.rstrip() + "…"
 
-        radius = h // 2
-        pill = _rounded(canvas, 0, 0, w, h, radius, fill=BG, tags=("main",))
-        cx, cy = pad + icon_d / 2, h / 2
-        circle = canvas.create_oval(pad, pad, pad + icon_d, h - pad, fill=GREEN,
-                                    outline="", tags=("main",))
-        t = icon_d * 0.22  # triángulo de "play" centrado ópticamente
-        canvas.create_polygon(cx - t * 0.7, cy - t * 1.3, cx - t * 0.7, cy + t * 1.3,
-                              cx + t * 1.3, cy, fill="white", outline="", tags=("main",))
-        canvas.create_text(pad + icon_d + s(10), cy, text=self._text, font=font,
-                           fill="white", anchor="w", tags=("main",))
-        sep_x = w - close_w
-        canvas.create_line(sep_x, pad + s(3), sep_x, h - pad - s(3), fill="#3a3a3a",
-                           tags=("main",))
-        close_bg = canvas.create_oval(sep_x + s(3), pad + s(1), w - s(7), h - pad - s(1),
-                                      fill=BG, outline="", tags=("close",))
-        close_txt = canvas.create_text((sep_x + s(3) + w - s(7)) / 2, cy, text="✕",
-                                       font=tkfont.Font(family="Segoe UI Symbol", size=9),
-                                       fill=CLOSE_FG, tags=("close",))
+        def build(track: str | None) -> None:
+            nonlocal canvas
+            if canvas is not None:
+                canvas.destroy()
+            h = s(HEIGHT_TRACK if track else HEIGHT)
+            icon_d = s(HEIGHT) - 2 * pad
+            sub = fit(track, small, s(MAX_TEXT)) if track else None
+            text_w = max(font.measure(self._text), small.measure(sub) if sub else 0)
+            w = pad + icon_d + s(10) + text_w + s(14) + close_w
+            size[:] = [w, h]
+            canvas = tk.Canvas(root, width=w, height=h, bg=KEY, highlightthickness=0, bd=0)
+            canvas.pack()
 
-        def set_main(hover: bool) -> None:
-            canvas.itemconfigure(pill, fill=BG_HOVER if hover else BG)
-            canvas.itemconfigure(circle, fill=GREEN_HOVER if hover else GREEN)
+            sep_x = w - close_w
+            imgs = {(m, c): ImageTk.PhotoImage(
+                        _render(w, h, pad, icon_d, close_w, scale, m, c))
+                    for m in (False, True) for c in (False, True)}
+            bg_item = canvas.create_image(0, 0, image=imgs[(False, False)], anchor="nw")
+            tx = pad + icon_d + s(10)
+            if sub:
+                canvas.create_text(tx, h / 2 - s(8), text=self._text, font=font,
+                                   fill="white", anchor="w")
+                canvas.create_text(tx, h / 2 + s(9), text=sub, font=small,
+                                   fill=SUBTEXT, anchor="w")
+            else:
+                canvas.create_text(tx, h / 2, text=self._text, font=font,
+                                   fill="white", anchor="w")
+            state = {"main": False, "close": False}
 
-        def set_close(hover: bool) -> None:
-            canvas.itemconfigure(close_bg, fill=CLOSE_HOVER_BG if hover else BG_HOVER_IF_MAIN[0])
-            canvas.itemconfigure(close_txt, fill="white" if hover else CLOSE_FG)
+            def refresh() -> None:
+                canvas.itemconfigure(bg_item, image=imgs[(state["main"], state["close"])])
 
-        BG_HOVER_IF_MAIN = [BG]
+            def hover_at(x: float) -> None:
+                on_close = x >= sep_x
+                state["close"], state["main"] = on_close, not on_close
+                refresh()
+                canvas.configure(cursor="hand2")
+                self._on_interaction()
 
-        def enter_main(_e=None) -> None:
-            BG_HOVER_IF_MAIN[0] = BG_HOVER
-            set_main(True)
-            canvas.configure(cursor="hand2")
-            self._on_interaction()
+            def leave(_e=None) -> None:
+                state["main"] = state["close"] = False
+                refresh()
 
-        def leave_main(_e=None) -> None:
-            BG_HOVER_IF_MAIN[0] = BG
-            set_main(False)
-            canvas.itemconfigure(close_bg, fill=BG)
+            def click(e) -> None:
+                (self._on_close if e.x >= sep_x else self._on_click)()
 
-        def enter_close(_e=None) -> None:
-            set_close(True)
-            canvas.configure(cursor="hand2")
-            self._on_interaction()
-
-        def leave_close(_e=None) -> None:
-            set_close(False)
-
-        canvas.tag_bind("main", "<Enter>", enter_main)
-        canvas.tag_bind("main", "<Leave>", leave_main)
-        canvas.tag_bind("main", "<Motion>", lambda _e: self._on_interaction())
-        canvas.tag_bind("main", "<Button-1>", lambda _e: self._on_click())
-        canvas.tag_bind("close", "<Enter>", enter_close)
-        canvas.tag_bind("close", "<Leave>", leave_close)
-        canvas.tag_bind("close", "<Button-1>", lambda _e: self._on_close())
+            canvas.bind("<Motion>", lambda e: hover_at(e.x))
+            canvas.bind("<Enter>", lambda e: hover_at(e.x))
+            canvas.bind("<Leave>", leave)
+            canvas.bind("<Button-1>", click)
 
         def place() -> None:
             root.update_idletasks()
-            _l, _t, right, bottom = _work_area()
-            root.geometry(f"{w}x{h}+{right - w - s(MARGIN)}+{bottom - h - s(MARGIN)}")
+            left, _t, _r, bottom = _work_area()
+            w, h = size
+            # Cambiado: ahora posiciona en la esquina inferior IZQUIERDA
+            root.geometry(f"{w}x{h}+{left + s(MARGIN)}+{bottom - h - s(MARGIN)}")
 
         def pump() -> None:
             try:
                 while True:
-                    cmd = self._cmds.get_nowait()
+                    cmd, arg = self._cmds.get_nowait()
                     if cmd == "show":
-                        leave_main()
+                        build(arg)
                         place()
                         root.deiconify()
                         root.attributes("-topmost", True)

@@ -132,6 +132,21 @@ class MediaWatcher:
             self._last = snap
             self._on_snapshot(snap)
 
+    async def spotify_track(self) -> str | None:
+        """"Artista — Canción" de la sesión de Spotify, o None si no hay datos."""
+        session = self._find_spotify()
+        if session is None:
+            return None
+        try:
+            props = await session.try_get_media_properties_async()
+        except OSError as exc:
+            log.warning("No se pudo leer la canción de Spotify: %s", exc)
+            return None
+        title, artist = (props.title or "").strip(), (props.artist or "").strip()
+        if not title:
+            return None
+        return f"{artist} — {title}" if artist else title
+
     # ---- órdenes a Spotify ---------------------------------------------
     def pause_spotify(self) -> None:
         self._command("pause")

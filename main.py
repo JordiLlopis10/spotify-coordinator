@@ -57,9 +57,22 @@ async def amain() -> None:
             lambda: controller.button_interaction(time.monotonic())),
     )
     watcher = MediaWatcher(cfg, loop, lambda snap: controller.update(snap, time.monotonic()))
+    shown = {"gen": 0}  # invalida un show pendiente si llega un hide mientras se lee la canción
+
+    async def show_with_track() -> None:
+        shown["gen"] += 1
+        gen = shown["gen"]
+        track = await watcher.spotify_track()
+        if gen == shown["gen"]:
+            ui.show(track)
+
+    def hide_button() -> None:
+        shown["gen"] += 1
+        ui.hide()
+
     controller = Controller(cfg, Actions(
-        show_button=ui.show,
-        hide_button=ui.hide,
+        show_button=lambda: loop.create_task(show_with_track()),
+        hide_button=hide_button,
         pause_spotify=watcher.pause_spotify,
         play_spotify=watcher.play_spotify,
     ))
