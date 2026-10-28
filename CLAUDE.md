@@ -46,12 +46,23 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
   `to_dict()` para escribir JSON. `log_level` se aplica en `main.py` salvo con `--debug`.
 - `dnd_state.py` — modelo "No molestar": `DoNotDisturbMode`, `DoNotDisturbState` (`start()`,
   `is_expired()`, `to_dict/from_dict`). Usa `time.time()` (se persiste), no `monotonic`.
-- Pendientes (solo esqueleto): `dnd_manager.py`, `animation_manager.py`, `statistics_manager.py`,
-  `system_tray.py`, `config_gui.py` — plan en `.kiro/specs/enhanced-features-pack/tasks.md`.
+- `dnd_manager.py` — `DoNotDisturbManager`: enable/disable/is_active (caduca de forma perezosa),
+  `on_video_stopped()` para SESSION. Persistencia en `dnd_state.json` (sin fichero = apagado).
+- `animation_manager.py` — `AnimationManager`: show/hide con fade/slide/fade_slide, ease-out,
+  `after()` cada 16 ms, reloj inyectable. Cancelar deja la ventana en el estado final.
+  Verificado con Tk real: `-alpha` convive con `-transparentcolor` y `geometry("+-100+50")` vale.
+- `statistics_manager.py` — `StatisticsManager`: `events.json` (JSON Lines) es la fuente de verdad;
+  `stats.db` se recalcula entero (idempotente; corrupta → `.corrupt` y se recrea). Solo metadata
+  `video_app`/`decision_time`/`mode`. `start()/stop()` del hilo de lotes; CSV y dashboard HTML.
+- `storage.py` — `atomic_write_text()` (temporal + `os.replace`), para todo fichero que se reescribe.
+- Pendientes (solo esqueleto): `system_tray.py`, `config_gui.py`. Aún **nada está cableado** en
+  `controller.py`/`ui.py`/`main.py` (fase 4). Plan en `.kiro/specs/enhanced-features-pack/tasks.md`.
+- Relojes: `Controller` usa `time.monotonic()`; DND y estadísticas usan `time.time()` (se persisten).
 - `install_startup.py` — acceso directo en Startup (`--remove` para quitarlo).
 - `run.bat` (con consola, acepta `--debug`) / `run_silent.bat` (pythonw).
-- `tests/` — `test_controller.py` (lógica), `test_ui_improvements.py` (render), `test_config.py` y
-  `test_dnd_manager.py` (con hypothesis). `pytest.ini` limita a `tests/`: `test_button_visual.py`
+- `tests/` — `test_controller.py` (lógica), `test_ui_improvements.py` (render), y con hypothesis:
+  `test_config.py`, `test_dnd_manager.py`, `test_animation_manager.py` (ventana y reloj falsos),
+  `test_statistics_manager.py`. `pytest.ini` limita a `tests/`: `test_button_visual.py`
   de la raíz es una prueba manual que abre el botón real (si pytest la recoge, Tk revienta al salir).
 
 Flujo: eventos WinRT (otros hilos) → `call_soon_threadsafe` → `MediaWatcher.refresh()` →
@@ -59,7 +70,7 @@ Flujo: eventos WinRT (otros hilos) → `call_soon_threadsafe` → `MediaWatcher.
 
 ## Comandos
 ```powershell
-.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 63 a 28/10/2026)
+.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 128 a 28/10/2026)
 .\run.bat --debug                            # ejecutar con logs detallados
 .\run_silent.bat                             # ejecutar sin consola
 .\.venv\Scripts\python install_startup.py    # arrancar con Windows (--remove para quitar)
