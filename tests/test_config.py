@@ -1,6 +1,5 @@
 import json
 import logging
-import string
 import sys
 from dataclasses import fields
 from pathlib import Path
@@ -9,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from hypothesis import given
 from hypothesis import strategies as st
+from strategies import configs
 
 from config import (ANIMATION_TYPES, BUTTON_POSITIONS, LOG_LEVELS, MAX_DURATION_MS,
                     MIN_DURATION_MS, AnimationSettings, Config, StatisticsSettings, UISettings,
@@ -17,32 +17,6 @@ from config import (ANIMATION_TYPES, BUTTON_POSITIONS, LOG_LEVELS, MAX_DURATION_
 ROOT = Path(__file__).resolve().parent.parent
 
 # ---- estrategias ----------------------------------------------------------
-positive = st.floats(min_value=1e-3, max_value=1e6, allow_nan=False, allow_infinity=False)
-app_id = st.text(alphabet=string.ascii_lowercase + string.digits + "._-!", min_size=1,
-                 max_size=30)
-
-animations = st.builds(AnimationSettings,
-                       type=st.sampled_from(ANIMATION_TYPES),
-                       duration_ms=st.integers(MIN_DURATION_MS, MAX_DURATION_MS),
-                       enabled=st.booleans())
-configs = st.builds(
-    Config,
-    wait_seconds=positive,
-    debounce_seconds=positive,
-    button_timeout_seconds=positive,
-    poll_seconds=positive,
-    video_apps=st.lists(app_id, min_size=1, max_size=5).map(tuple),
-    spotify_app=app_id,
-    button_text=st.text(),
-    ui=st.builds(UISettings, button_position=st.sampled_from(BUTTON_POSITIONS),
-                 animation=animations),
-    statistics=st.builds(StatisticsSettings, enabled=st.booleans(),
-                         retention_days=st.integers(1, 3650), auto_cleanup=st.booleans()),
-    system_tray=st.booleans(),
-    show_notifications=st.booleans(),
-    log_level=st.sampled_from(LOG_LEVELS),
-)
-
 json_values = st.recursive(
     st.none() | st.booleans() | st.integers() | st.floats() | st.text(max_size=10),
     lambda children: st.lists(children, max_size=3)
@@ -195,3 +169,13 @@ def test_to_dict_is_plain_json():
     assert data["video_apps"] == ["chrome", "msedge", "firefox"]
     assert data["ui"]["animation"]["duration_ms"] == 300
     json.dumps(data)
+
+
+def test_save_config_round_trip(tmp_path):
+    from config import save_config
+
+    cfg = Config.from_dict({"wait_seconds": 2, "ui": {"button_position": "top_right"}})
+    path = tmp_path / "config.json"
+    save_config(cfg, path)
+    assert load_config(path) == cfg
+    assert "▶" in path.read_text(encoding="utf-8")  # ensure_ascii=False: legible a mano

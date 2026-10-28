@@ -77,6 +77,20 @@ def hide_tween(kind: AnimationType, x: int, y: int,
     return Tween(1.0, 0.0 if fade else 1.0, x, y, x + dx, y + dy)
 
 
+def corner_position(position: str, width: int, height: int,
+                    work_area: tuple[int, int, int, int], margin: int) -> tuple[int, int]:
+    """Esquina de `position` ("bottom_left", "top_right"...) dentro del área de trabajo."""
+    left, top, right, bottom = work_area
+    x = left + margin if position.endswith("left") else right - width - margin
+    y = top + margin if position.startswith("top") else bottom - height - margin
+    return x, y
+
+
+def slide_offset(position: str, distance: int = SLIDE_OFFSET[1]) -> tuple[int, int]:
+    """Desplazamiento del slide: entra/sale por el borde de pantalla más cercano."""
+    return (0, -distance) if position.startswith("top") else (0, distance)
+
+
 class _Running:
     def __init__(self, window: tk.Misc, tween: Tween) -> None:
         self.window = window

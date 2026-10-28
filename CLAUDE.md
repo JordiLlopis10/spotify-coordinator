@@ -59,8 +59,16 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
   `stats.db` se recalcula entero (idempotente; corrupta → `.corrupt` y se recrea). Solo metadata
   `video_app`/`decision_time`/`mode`. `start()/stop()` del hilo de lotes; CSV y dashboard HTML.
 - `storage.py` — `atomic_write_text()` (temporal + `os.replace`), para todo fichero que se reescribe.
-- Pendientes (solo esqueleto): `system_tray.py`, `config_gui.py`. Aún **nada está cableado** en
-  `controller.py`/`ui.py`/`main.py` (fase 4). Plan en `.kiro/specs/enhanced-features-pack/tasks.md`.
+- `system_tray.py` — `SystemTrayIcon` (pystray en hilo propio + hilo de refresco cada 15 s):
+  icono verde/amarillo/rojo, tooltip con minutos restantes, menú (estado, reanudar, No molestar,
+  configuración, estadísticas, salir). Escucha al DND con `add_listener`. `set_error()` = rojo.
+  Los callbacks llegan en el hilo de pystray: lo que abra Tk debe pasar al hilo de Tk.
+- `config_gui.py` — `ConfigGUI` (Toplevel ttk, 6 pestañas, validación en vivo, vista previa de la
+  animación con la píldora real). `form_from_config`/`config_from_form` son puras. Guardar =
+  escribe + `on_apply` + cierra; Aplicar = igual sin cerrar. `python config_gui.py` la abre sola.
+- `dnd_dialogs.py` — diálogos de "Otra duración…" (minutos) y "Hasta las…" (acepta 18:30, 9.05, 18h).
+- Aún **nada está cableado** en `controller.py`/`ui.py`/`main.py` (fase 4).
+  Plan en `.kiro/specs/enhanced-features-pack/tasks.md`.
 - Relojes: `Controller` usa `time.monotonic()`; DND y estadísticas usan `time.time()` (se persisten).
 - `install_startup.py` — acceso directo en Startup (`--remove` para quitarlo).
 - `run.bat` (con consola, acepta `--debug`) / `run_silent.bat` (pythonw).
@@ -74,7 +82,7 @@ Flujo: eventos WinRT (otros hilos) → `call_soon_threadsafe` → `MediaWatcher.
 
 ## Comandos
 ```powershell
-.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 128 a 28/10/2026)
+.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 234 a 28/10/2026)
 .\run.bat --debug                            # ejecutar con logs detallados
 .\run_silent.bat                             # ejecutar sin consola
 .\.venv\Scripts\python install_startup.py    # arrancar con Windows (--remove para quitar)

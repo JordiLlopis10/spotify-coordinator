@@ -11,6 +11,8 @@ from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
+from storage import atomic_write_text
+
 log = logging.getLogger("config")
 
 CONFIG_PATH = Path(__file__).with_name("config.json")
@@ -153,6 +155,11 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
         log.error("config.json ilegible (%s); uso valores por defecto", exc)
         return Config()
     return Config.from_dict(raw)
+
+
+def save_config(cfg: Config, path: Path = CONFIG_PATH) -> None:
+    """Escritura atómica de config.json. Propaga OSError."""
+    atomic_write_text(path, json.dumps(cfg.to_dict(), indent=2, ensure_ascii=False) + "\n")
 
 
 # ---- validación ---------------------------------------------------------

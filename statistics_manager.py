@@ -193,6 +193,24 @@ def summarize(days: Iterable[DayStats]) -> StatsSummary:
     )
 
 
+def format_summary(s: StatsSummary, days: int) -> str:
+    """Resumen legible (un dato por línea) para diálogos."""
+    hour = f"{s.most_active_hour}:00" if s.most_active_hour is not None else "—"
+    return "\n".join([
+        f"Últimos {days} días",
+        "",
+        f"Botones mostrados: {s.total_button_shows}",
+        f"Aceptados: {s.total_accepts}   Descartados: {s.total_dismissals}   "
+        f"Sin respuesta: {s.total_timeouts}",
+        f"Tasa de aceptación: {s.accept_rate * 100:.0f} %",
+        f"Tiempo medio de decisión: {s.avg_decision_time_seconds:.1f} s",
+        f"Tiempo de vídeo: {s.total_active_time_hours:.1f} h",
+        f"App de vídeo más usada: {s.most_used_video_app or '—'}",
+        f"Hora más activa: {hour}",
+        f"Veces en No molestar: {s.dnd_usage_count}",
+    ])
+
+
 # ---- SQLite -------------------------------------------------------------------
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS daily_stats (

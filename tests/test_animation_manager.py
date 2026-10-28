@@ -281,3 +281,25 @@ def test_on_complete_can_chain_another_animation():
     anim.animate_show(win, 10, 500, then_hide)
     win.run()
     assert order == ["shown", "hidden"]
+
+
+# ---- posiciones -------------------------------------------------------------------
+from animation_manager import corner_position, slide_offset  # noqa: E402
+
+WORK = (0, 0, 1920, 1040)  # barra de tareas abajo
+
+
+@pytest.mark.parametrize("position, xy, offset", [
+    ("bottom_left", (16, 1040 - 40 - 16), (0, 60)),
+    ("bottom_right", (1920 - 200 - 16, 1040 - 40 - 16), (0, 60)),
+    ("top_left", (16, 16), (0, -60)),
+    ("top_right", (1920 - 200 - 16, 16), (0, -60)),
+])
+def test_corner_positions(position, xy, offset):
+    assert corner_position(position, 200, 40, WORK, 16) == xy
+    assert slide_offset(position) == offset
+
+
+def test_corner_position_respects_work_area_origin():
+    # segundo monitor a la izquierda / barra de tareas arriba
+    assert corner_position("top_left", 200, 40, (-1280, 40, 0, 1024), 16) == (-1264, 56)

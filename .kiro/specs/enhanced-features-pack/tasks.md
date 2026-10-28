@@ -206,32 +206,32 @@ The implementation uses Python with type hints throughout, maintaining consisten
     - Test graceful cleanup
     - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 17.2_
 
-- [ ] 8. Implement ConfigGUI component
-  - [ ] 8.1 Create ConfigGUI class with tabbed interface
+- [x] 8. Implement ConfigGUI component
+  - [x] 8.1 Create ConfigGUI class with tabbed interface
     - Implement __init__ with config_path parameter
     - Create ttk-based window with Notebook widget for tabs
     - Create six tabs: General, Timing, Applications, UI/Animations, Advanced, Statistics
     - Load current configuration values into fields on initialization
     - _Requirements: 7.1, 7.2_
   
-  - [ ] 8.2 Implement General tab with basic settings
+  - [x] 8.2 Implement General tab with basic settings
     - Add Spinbox for wait_seconds, debounce_seconds, button_timeout_seconds
     - Add Entry for button_text
     - Bind fields to config values
     - _Requirements: 7.3_
   
-  - [ ] 8.3 Implement Timing tab
+  - [x] 8.3 Implement Timing tab
     - Add Spinbox for poll_seconds
     - Add Spinbox for animation duration_ms
     - _Requirements: 7.3_
   
-  - [ ] 8.4 Implement Applications tab
+  - [x] 8.4 Implement Applications tab
     - Add Listbox for video_apps with Add/Remove buttons
     - Add Entry for spotify_app
     - Implement add/remove functionality for app list
     - _Requirements: 7.3_
   
-  - [ ] 8.5 Implement UI/Animations tab
+  - [x] 8.5 Implement UI/Animations tab
     - Add Combobox for animation type selection (none, fade, slide, fade_slide)
     - Add Spinbox for animation duration
     - Add Combobox for button position (bottom_left, bottom_right, top_left, top_right)
@@ -239,13 +239,13 @@ The implementation uses Python with type hints throughout, maintaining consisten
     - Add Preview button to test animations
     - _Requirements: 7.3, 28.1, 28.2, 28.3, 28.4, 28.5_
   
-  - [ ] 8.6 Implement Advanced tab
+  - [x] 8.6 Implement Advanced tab
     - Add Combobox for log_level (DEBUG, INFO, WARNING, ERROR)
     - Add Checkbutton for system_tray
     - Add Checkbutton for show_notifications
     - _Requirements: 7.3_
   
-  - [ ] 8.7 Implement Statistics tab
+  - [x] 8.7 Implement Statistics tab
     - Add Checkbutton to enable/disable statistics
     - Add Spinbox for retention_days
     - Add button to view statistics summary
@@ -254,7 +254,7 @@ The implementation uses Python with type hints throughout, maintaining consisten
     - Add button to clear old events
     - _Requirements: 7.3_
   
-  - [ ] 8.8 Implement validation logic
+  - [x] 8.8 Implement validation logic
     - Validate positive values for wait_seconds, debounce_seconds, button_timeout_seconds, poll_seconds
     - Validate animation duration_ms between 100 and 2000
     - Validate retention_days at least 1
@@ -263,7 +263,7 @@ The implementation uses Python with type hints throughout, maintaining consisten
     - Highlight invalid fields
     - _Requirements: 8.1, 8.2, 8.5, 8.6, 8.7, 8.8_
   
-  - [ ] 8.9 Implement Save, Cancel, Apply, Restore Defaults buttons
+  - [x] 8.9 Implement Save, Cancel, Apply, Restore Defaults buttons
     - Save button: validate, write to config.json, close window
     - Cancel button: close without saving
     - Apply button: validate, apply to running application without closing
@@ -271,7 +271,7 @@ The implementation uses Python with type hints throughout, maintaining consisten
     - Use atomic writes for config.json (temp file + rename)
     - _Requirements: 7.4, 7.5, 7.6, 8.3, 8.4, 9.1, 9.2, 9.3, 9.4, 9.5_
   
-  - [ ]* 8.10 Write unit tests for ConfigGUI
+  - [x]* 8.10 Write unit tests for ConfigGUI
     - Test field initialization with current config
     - Test validation logic for all fields
     - Test Save with valid and invalid values

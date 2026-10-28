@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
+
+REPLACE_RETRIES = 5  # OneDrive o un antivirus pueden bloquear el destino un instante
 
 
 def atomic_write_text(path: Path, text: str) -> None:
@@ -13,7 +16,14 @@ def atomic_write_text(path: Path, text: str) -> None:
             fh.write(text)
             fh.flush()
             os.fsync(fh.fileno())
-        os.replace(tmp, path)
+        for attempt in range(REPLACE_RETRIES):
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:
+                if attempt == REPLACE_RETRIES - 1:
+                    raise
+                time.sleep(0.05 * (attempt + 1))
     except OSError:
         tmp.unlink(missing_ok=True)
         raise

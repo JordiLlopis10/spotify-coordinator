@@ -331,3 +331,17 @@ def test_html_dashboard(tmp_path):
     data = json.loads(html[start:html.index(";\n", start)])
     assert data["hours"][10] == 2
     assert [d["date"] for d in data["daily"]] == ["2026-06-09", "2026-06-10"]
+
+
+def test_format_summary(tmp_path):
+    from statistics_manager import format_summary
+
+    stats, clock = make(tmp_path)
+    scenario(stats, clock)
+    text = format_summary(stats.get_summary(30), 30)
+    assert "Botones mostrados: 3" in text
+    assert "Tasa de aceptación: 33 %" in text
+    assert "Hora más activa: 10:00" in text
+    (tmp_path / "vacio").mkdir()
+    empty, _ = make(tmp_path / "vacio")
+    assert "App de vídeo más usada: —" in format_summary(empty.get_summary(), 30)
