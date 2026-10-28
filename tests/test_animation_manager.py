@@ -6,6 +6,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import pytest
+
+import animation_manager
+
+REAL_TIMER_RESOLUTION = animation_manager.timer_resolution
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -73,6 +77,14 @@ class FakeWindow:
             self.clock.t += (step_ms if step_ms is not None else ms) / 1000
             fn()
         raise AssertionError("la animación no termina")
+
+
+@pytest.fixture(autouse=True)
+def timer(monkeypatch):
+    """Cuenta los timeBeginPeriod/timeEndPeriod en vez de llamar a Windows."""
+    calls = []
+    monkeypatch.setattr(animation_manager, "timer_resolution", calls.append)
+    return calls
 
 
 def manager(kind="fade_slide", duration_ms=300, enabled=True):
@@ -303,3 +315,48 @@ def test_corner_positions(position, xy, offset):
 def test_corner_position_respects_work_area_origin():
     # segundo monitor a la izquierda / barra de tareas arriba
     assert corner_position("top_left", 200, 40, (-1280, 40, 0, 1024), 16) == (-1264, 56)
+
+
+# ---- temporizador de 1 ms durante la animación -------------------------------
+def balanced(calls):
+    return calls.count(True) == calls.count(False)
+
+
+def test_fine_timer_only_while_animating(timer):
+    anim, clock = manager("fade", 300)
+    win = FakeWindow(clock)
+    anim.animate_show(win, 10, 500, lambda: None)
+    assert timer == [True]
+    win.run()
+    assert timer == [True, False]
+
+
+@pytest.mark.parametrize("ending", ["cancel", "replace", "destroyed", "stalled"])
+def test_fine_timer_is_always_given_back(timer, ending):
+    anim, clock = manager("fade_slide", 300)
+    win = FakeWindow(clock)
+    anim.animate_show(win, 10, 500, lambda: None)
+    if ending == "cancel":
+        anim.cancel()
+        anim.cancel()
+    elif ending == "replace":
+        anim.animate_hide(win, lambda: None)
+        win.run()
+    elif ending == "destroyed":
+        win.destroyed = True
+        win.run()
+    else:
+        win.run(step_ms=1200)
+    assert timer and balanced(timer)
+    assert not anim.busy
+
+
+def test_no_animation_does_not_touch_the_timer(timer):
+    anim, clock = manager("none")
+    anim.animate_show(FakeWindow(clock), 10, 500, lambda: None)
+    assert timer == []
+
+
+def test_real_timer_resolution_calls_windows():
+    REAL_TIMER_RESOLUTION(True)  # la función real (el fixture solo sustituye el atributo)
+    REAL_TIMER_RESOLUTION(False)

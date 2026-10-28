@@ -264,6 +264,7 @@ class StatisticsManager:
         self._file_lock = threading.RLock()  # events.json (añadir, leer, reescribir)
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        self._dashboard_key: tuple | None = None  # datos de la última página generada
         self._check_db()
 
     # ---- recogida -------------------------------------------------------
@@ -479,8 +480,17 @@ class StatisticsManager:
 
         dnd.add_listener(listener)
 
-    def generate_html_dashboard(self, output_path: Path | str, days: int = 30) -> None:
-        """Página autónoma con Chart.js (CDN). Los datos van incrustados: no se envía nada."""
+    def generate_html_dashboard(self, output_path: Path | str, days: int = 30) -> bool:
+        """Página autónoma con Chart.js (CDN). Los datos van incrustados: no se envía nada.
+
+        Si nada cambió desde la última vez (mismos eventos, día y periodo) y la página sigue
+        ahí, no se vuelve a generar. Devuelve True si se escribió.
+        """
+        output_path = Path(output_path)
+        key = (output_path.resolve(), days, self._events_signature(),
+               date.fromtimestamp(self._clock()))
+        if key == self._dashboard_key and output_path.exists():
+            return False
         daily = self.daily_stats(days)
         summary = summarize(daily)
         hours = [sum(d.hourly_shows[h] for d in daily) for h in range(24)]
@@ -494,7 +504,18 @@ class StatisticsManager:
         }
         payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
         html = _DASHBOARD.substitute(chart_js=CHART_JS, data=payload)
-        atomic_write_text(Path(output_path), html)
+        atomic_write_text(output_path, html)
+        self._dashboard_key = key
+        return True
+
+    def _events_signature(self) -> tuple[int, int] | None:
+        """(mtime, tamaño) de events.json tras escribir lo encolado; None si no existe."""
+        self.flush()
+        try:
+            st = self._events_path.stat()
+        except OSError:
+            return None
+        return st.st_mtime_ns, st.st_size
 
 
 _DASHBOARD = Template("""<!doctype html>

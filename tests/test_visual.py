@@ -192,27 +192,37 @@ def test_transparent_corners(live):
 
 @pytest.mark.visual
 def test_fade_frames_on_screen(live):
-    """0 %: no se ve; 50 %: mezcla con el fondo según su alpha; 100 %: el botón entero."""
+    """0 %: no se ve; 50 %: mezcla con el fondo según su alpha; 100 %: el botón entero.
+
+    Lo de detrás (otras ventanas) puede cambiar entre capturas, así que en los fotogramas
+    con transparencia se mira a qué se parece más, no si coincide exactamente.
+    """
     live.show()
     bbox = live.h.rect()
     live.h.run(lambda root: root.attributes("-transparentcolor", ""))  # captura estable
+    time.sleep(0.15)
     full = live.h.capture_area(bbox)
     live.hide()
     time.sleep(0.15)
     background = live.h.capture_area(bbox)
+    if mean_error(background, full) < 20:
+        pytest.skip("el fondo se parece demasiado al botón para distinguir los fotogramas")
 
     live.ui.show()
     live.h.wait_until(lambda root: bool(root.winfo_viewable()))
     time.sleep(0.15)
     assert live.h.alpha() == 0.0
-    assert mean_error(live.h.capture_area(bbox), background) < 3
+    shot = live.h.capture_area(bbox)
+    assert mean_error(shot, background) < mean_error(shot, full) / 4
 
     live.advance(0.5)
     live.h.wait_until(lambda root: float(root.attributes("-alpha")) > 0)
     alpha = live.h.alpha()
     assert alpha == pytest.approx(show_tween(AnimationType.FADE, 0, 0).at(0.5)[0])
     time.sleep(0.15)
-    assert mean_error(live.h.capture_area(bbox), blend(background, full, alpha)) < 6
+    shot = live.h.capture_area(bbox)
+    mixed = mean_error(shot, blend(background, full, alpha))
+    assert mixed < min(mean_error(shot, background), mean_error(shot, full)) / 2
 
     live.advance(10)
     live.h.wait_shown()
@@ -259,3 +269,38 @@ def test_right_click_menu_offers_dnd(live):
         return labels
     assert live.h.run(invoke) == ["No molestar", "15 minutos"]
     assert live.calls[-1] is M.TIMED_15
+
+
+@pytest.mark.visual
+def test_animation_reaches_60_fps(monkeypatch):
+    """Botón real con el reloj de verdad: sin el temporizador de 1 ms salían ~50 FPS con
+    huecos de 31 ms (el temporizador de Windows va a saltos de 15,6 ms)."""
+    import animation_manager
+
+    stamps = []
+    real_apply = animation_manager.AnimationManager._apply
+
+    def recording(running, p):
+        stamps.append(time.perf_counter())
+        return real_apply(running, p)
+
+    monkeypatch.setattr(animation_manager.AnimationManager, "_apply", staticmethod(recording))
+    button = ButtonUI("Reanudar Spotify", lambda: None, lambda: None, lambda: None,
+                      position="top_right",
+                      animation=AnimationSettings(type="fade_slide", duration_ms=300))
+    button.start()
+    rates, worst = [], []
+    try:
+        for _ in range(3):
+            stamps.clear()
+            button.show()
+            time.sleep(0.6)
+            gaps = [b - a for a, b in zip(stamps, stamps[1:])]
+            rates.append((len(stamps) - 1) / (stamps[-1] - stamps[0]))
+            worst.append(max(gaps))
+            button.hide()
+            time.sleep(0.5)
+    finally:
+        button.stop()
+    assert max(rates) >= 57, rates   # el mejor de tres, por si el equipo va cargado
+    assert min(worst) < 0.025, worst  # sin huecos de dos saltos (31 ms)

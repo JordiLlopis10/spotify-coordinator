@@ -4,9 +4,13 @@ Cada animación interpola opacidad (`-alpha`) y posición (`geometry("+x+y")`) e
 estado inicial y uno final, en función del tiempo transcurrido (no del número de
 fotogramas), con ease-out. Se llama siempre desde el hilo de Tk; los fotogramas se
 programan con `window.after()`. El reloj se inyecta para poder probarlo.
+
+Mientras hay una animación en marcha se pide a Windows un temporizador de 1 ms: con el de
+serie (saltos de 15,6 ms) `after(16)` espera dos saltos y salen ~50 FPS a tirones.
 """
 from __future__ import annotations
 
+import ctypes
 import logging
 import time
 import tkinter as tk
@@ -21,6 +25,15 @@ log = logging.getLogger("animation")
 FRAME_MS = 16            # ~60 FPS
 FRAME_TIMEOUT = 1.0      # s sin fotogramas -> se da la animación por atascada
 SLIDE_OFFSET = (0, 60)   # px: por defecto entra/sale desplazándose hacia abajo
+
+
+def timer_resolution(fine: bool) -> None:
+    """timeBeginPeriod(1) / timeEndPeriod(1): cada begin lleva su end (lo cuenta Windows)."""
+    try:
+        winmm = ctypes.windll.winmm
+    except (AttributeError, OSError):  # fuera de Windows
+        return
+    (winmm.timeBeginPeriod if fine else winmm.timeEndPeriod)(1)
 
 
 class AnimationType(Enum):
@@ -96,6 +109,12 @@ class _Running:
         self.window = window
         self.tween = tween
         self.after_id: str | None = None
+        self.fine_timer = False  # pidió el temporizador de 1 ms y aún no lo devolvió
+
+    def release(self) -> None:
+        if self.fine_timer:
+            self.fine_timer = False
+            timer_resolution(False)
 
 
 class AnimationManager:
@@ -146,6 +165,7 @@ class AnimationManager:
                 running.window.after_cancel(running.after_id)
             except tk.TclError:
                 pass
+        running.release()
         self._apply(running, 1.0)
 
     # ---- interno --------------------------------------------------------
@@ -158,6 +178,8 @@ class AnimationManager:
                 on_complete()
             return
         self._running = running
+        timer_resolution(True)
+        running.fine_timer = True
         start = last = self._clock()
 
         def step() -> None:
@@ -173,9 +195,11 @@ class AnimationManager:
             last = now
             if not self._apply(running, p):
                 self._running = None
+                running.release()
                 return
             if p >= 1.0:
                 self._running = None
+                running.release()
                 on_complete()
                 return
             running.after_id = window.after(FRAME_MS, step)

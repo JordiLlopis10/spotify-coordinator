@@ -442,6 +442,21 @@ def test_html_dashboard(tmp_path):
     assert [d["date"] for d in data["daily"]] == ["2026-06-09", "2026-06-10"]
 
 
+
+def test_dashboard_is_only_regenerated_when_data_changes(tmp_path, monkeypatch):
+    stats, clock = make(tmp_path)
+    scenario(stats, clock)
+    out = tmp_path / "dashboard.html"
+    assert stats.generate_html_dashboard(out)
+    assert not stats.generate_html_dashboard(out)        # mismos datos: se reutiliza
+    log_at(stats, clock, T0 + 5000, E.BUTTON_SHOWN)      # (aún en cola: cuenta igual)
+    assert stats.generate_html_dashboard(out)
+    assert stats.generate_html_dashboard(out, days=7)    # otro periodo
+    out.unlink()
+    assert stats.generate_html_dashboard(out, days=7)    # la borraron
+    clock.t += 86400
+    assert stats.generate_html_dashboard(out, days=7)    # otro día: cambia la ventana
+
 def test_format_summary(tmp_path):
     from statistics_manager import format_summary
 
