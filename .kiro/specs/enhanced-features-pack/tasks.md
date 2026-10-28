@@ -39,8 +39,8 @@ The implementation uses Python with type hints throughout, maintaining consisten
     - For any valid duration, expiration time is always enabled_at + duration
     - **Validates: Requirements 3.4, 3.5**
 
-- [ ] 3. Implement DoNotDisturbManager component
-  - [ ] 3.1 Create DoNotDisturbManager class with state management
+- [x] 3. Implement DoNotDisturbManager component
+  - [x] 3.1 Create DoNotDisturbManager class with state management
     - Implement __init__ with state_file parameter
     - Implement enable() method to activate DND mode with mode, timestamp, and optional target_time
     - Implement disable() method to deactivate DND mode
@@ -48,18 +48,18 @@ The implementation uses Python with type hints throughout, maintaining consisten
     - Implement get_state() method to return current state for display
     - _Requirements: 2.1, 2.3, 3.4, 3.5, 3.6, 3.7_
   
-  - [ ] 3.2 Implement state persistence for DoNotDisturbManager
+  - [x] 3.2 Implement state persistence for DoNotDisturbManager
     - Implement save_state() method to write state to JSON file
     - Implement load_state() method to read state from JSON file
     - Add error handling for file I/O failures (log error, continue with in-memory state)
     - Use atomic writes (temp file + rename) to prevent corruption
     - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5_
   
-  - [ ] 3.3 Add on_video_stopped() method for Session mode handling
+  - [x] 3.3 Add on_video_stopped() method for Session mode handling
     - Implement logic to disable DND when video session ends (Session mode only)
     - _Requirements: 3.6_
   
-  - [ ]* 3.4 Write unit tests for DoNotDisturbManager
+  - [x]* 3.4 Write unit tests for DoNotDisturbManager
     - Test timed expiration with various durations
     - Test session mode activation and deactivation
     - Test state persistence and recovery
