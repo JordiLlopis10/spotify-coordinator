@@ -49,7 +49,11 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
   salen de las transiciones ya filtradas por el debounce.
 - `media.py` — `MediaWatcher`: eventos SMTC (`sessions_changed`, `current_session_changed`,
   `playback_info_changed`) → `Snapshot(video, spotify, video_app)`; polling de respaldo cada
-  `poll_seconds`; `video_app` es la entrada de `video_apps` que coincide ("chrome");
+  `poll_seconds`; `video_app` es la entrada de `video_apps` que coincide ("chrome").
+  Emparejado por nombre completo con `app_names(app_id)` ("chrome.exe" → chrome; apps de la
+  Store "Familia_editor!Entrada" → partes de la familia y la entrada), nunca por subcadena
+  (msedgewebview2 ≠ msedge). `firefox_aliases()` lee los hash de Firefox de
+  HKCU/HKLM `Software\Mozilla\Firefox\TaskBarIDs`;
   `pause_spotify()/play_spotify()` con `try_pause_async/try_play_async`.
 - `ui.py` — píldora en Canvas de tkinter en un hilo propio (cola de comandos, `-transparentcolor`
   para las esquinas redondeadas, escala DPI). **MEJORADO**: Super-sampling 8x y antialiasing avanzado.
@@ -141,7 +145,7 @@ Para parar la copia en marcha: bandeja → Salir. Si no hay bandeja: `Get-Proces
 - `wait_seconds` cuenta desde que cambió el estado real; el debounce (1 s) solo filtra parpadeos.
   Con wait=1 y debounce=1 una pausa de ~1 s ya muestra el botón; ajustar en `config.json` si molesta.
 - El botón solo se ofrece si Spotify está en **pausa** (no si ya suena).
-- El app id de Firefox es un hash que no contiene "firefox": copiar el id del log a `video_apps`.
+- El app id de Firefox (instalador normal) es un hash; se reconoce con su alias del registro.
 - `Config()` tiene `wait_seconds=5` por defecto en código; `config.json` lo fija a 1. Los tests usan el
   valor por defecto del código (5).
 - El shell de PowerShell es DPI-unaware: para capturas/clics por coordenadas llamar antes a

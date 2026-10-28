@@ -145,7 +145,7 @@ def test_section_that_is_not_an_object():
 
 
 def test_empty_or_blank_video_apps_rejected():
-    # "" casaría con cualquier app id (media.py compara por subcadena)
+    # una entrada vacía no reconoce ninguna app: es un error de configuración
     assert Config.from_dict({"video_apps": []}).video_apps == Config.video_apps
     assert Config.from_dict({"video_apps": ["chrome", " "]}).video_apps == Config.video_apps
     assert Config.from_dict({"spotify_app": "  "}).spotify_app == "spotify"

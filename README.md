@@ -35,12 +35,15 @@ Arrancar con Windows (acceso directo en Startup, con pythonw):
 | `debounce_seconds` | 1 | cambios de estado más cortos se ignoran |
 | `button_timeout_seconds` | 60 | autocierre del botón sin interacción (mover el ratón por encima lo reinicia) |
 | `poll_seconds` | 1 | sondeo de respaldo (el trabajo real lo hacen los eventos) |
-| `video_apps` | chrome, msedge, firefox | fragmentos del app id que cuentan como "vídeo" |
-| `spotify_app` | spotify | fragmento del app id de Spotify |
+| `video_apps` | chrome, msedge, firefox | apps que cuentan como "vídeo" (nombre o app id completo) |
+| `spotify_app` | spotify | nombre de la app de Spotify |
 | `button_text` | ▶ Reanudar Spotify | texto del botón |
 
-Las sesiones detectadas se listan en el log al arrancar. Firefox usa un app id
-tipo hash (no contiene "firefox"): copia el que aparezca en el log a `video_apps`.
+Las sesiones detectadas se listan en el log al arrancar. Se compara con el nombre
+de la app, no con un trozo: `msedge` reconoce a Edge pero no a `msedgewebview2.exe` (lo usan
+Widgets, Outlook...). Firefox instalado con el instalador normal se presenta con un código
+(p. ej. `308046B0AF4A39CB`) que se lee del registro, así que `firefox` basta. Para otra app,
+copia a `video_apps` su nombre (`vlc`) o el app id tal como sale en el log.
 
 ## Notas
 

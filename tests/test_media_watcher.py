@@ -11,18 +11,19 @@ import pytest
 from config import Config
 from controller import NONE, Actions, Controller, Snapshot
 from controller import PAUSED as S_PAUSED, PLAYING as S_PLAYING
-from media import MediaWatcher
+import media
+from media import MediaWatcher, app_names, firefox_aliases
 from mock_smtc import PAUSED, PLAYING, STOPPED, MockSMTC, settle
 
 
 class Rig:
-    def __init__(self, monkeypatch, cfg=None):
+    def __init__(self, monkeypatch, cfg=None, aliases=None):
         self.smtc = MockSMTC.install(monkeypatch)
         self.loop = asyncio.new_event_loop()
         self.snaps: list[Snapshot] = []
         self.errors: list[str | None] = []
         self.watcher = MediaWatcher(cfg or Config(), self.loop, self.snaps.append,
-                                    on_error=self.errors.append)
+                                    on_error=self.errors.append, aliases=aliases or {})
 
     def start(self):
         self.loop.run_until_complete(self.watcher.start())
@@ -60,8 +61,13 @@ def test_video_browsers_are_detected(rig, app_id, name):
     assert rig.last == Snapshot(S_PLAYING, NONE, name)
 
 
-@pytest.mark.parametrize("app_id", ["PSExpressCore.exe",
-                                    "Microsoft.ZuneVideo_8wekyb3d8bbwe!Microsoft.ZuneVideo"])
+@pytest.mark.parametrize("app_id", [
+    "PSExpressCore.exe",
+    "Microsoft.ZuneVideo_8wekyb3d8bbwe!Microsoft.ZuneVideo",
+    "msedgewebview2.exe",       # WebView2 de Widgets/Outlook: no es el navegador Edge
+    "chromedriver.exe",
+    "308046B0AF4A39CB",         # hash de Firefox sin su alias del registro
+])
 def test_other_apps_are_not_video(rig, app_id, caplog):
     rig.smtc.add_session(app_id, PLAYING)
     with caplog.at_level(logging.WARNING, logger="media"):
@@ -69,6 +75,96 @@ def test_other_apps_are_not_video(rig, app_id, caplog):
     assert rig.last == Snapshot(NONE, NONE)
     assert "No se detecta ninguna sesión de vídeo" in caplog.text
 
+
+
+def test_firefox_hash_is_recognised_through_its_alias(monkeypatch):
+    rig = Rig(monkeypatch, aliases={"308046b0af4a39cb": "firefox"})
+    rig.smtc.add_session("308046B0AF4A39CB", PLAYING)
+    rig.start()
+    assert rig.last == Snapshot(S_PLAYING, NONE, "firefox")
+    rig.close()
+
+
+def test_exact_app_id_in_config_still_works(monkeypatch):
+    """El log aconseja copiar el app id tal cual a video_apps: eso tiene que bastar."""
+    rig = Rig(monkeypatch, Config(video_apps=("308046b0af4a39cb",)))
+    rig.smtc.add_session("308046B0AF4A39CB", PLAYING)
+    rig.start()
+    assert rig.last == Snapshot(S_PLAYING, NONE, "308046b0af4a39cb")
+    rig.close()
+
+
+@pytest.mark.parametrize("app_id, spotify", [
+    ("Spotify.exe", True),
+    ("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", True),  # Spotify de la Microsoft Store
+    ("spotify-launcher.exe", False),
+])
+def test_spotify_variants(rig, app_id, spotify):
+    rig.smtc.add_session(app_id, PLAYING)
+    rig.start()
+    assert rig.last.spotify == (S_PLAYING if spotify else NONE)
+
+
+@pytest.mark.parametrize("app_id, includes, excludes", [
+    ("chrome.exe", {"chrome.exe", "chrome"}, set()),
+    ("Chrome", {"chrome"}, set()),
+    ("MSEdge", {"msedge"}, set()),
+    ("msedgewebview2.exe", {"msedgewebview2"}, {"msedge"}),
+    (r"C:\Program Files\VideoLAN\VLC\vlc.exe", {"vlc"}, {"videolan"}),
+    ("Mozilla.Firefox_n80bbvh6b1yt2!App", {"firefox", "mozilla.firefox"}, {"n80bbvh6b1yt2"}),
+])
+def test_app_names(app_id, includes, excludes):
+    names = app_names(app_id)
+    assert includes <= names
+    assert not excludes & names
+
+
+def test_app_names_use_aliases():
+    assert "firefox" in app_names("308046B0AF4A39CB", {"308046b0af4a39cb": "firefox"})
+    assert "firefox" not in app_names("308046B0AF4A39CB")
+
+
+class FakeKey:
+    def __init__(self, values):
+        self.values = values
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def test_firefox_aliases_from_registry(monkeypatch):
+    keys = {(media.winreg.HKEY_CURRENT_USER, media.winreg.KEY_WOW64_64KEY):
+            [(r"C:\Program Files\Mozilla Firefox", "308046B0AF4A39CB", 1),
+             (r"D:\Firefox", "  ", 1)],
+            (media.winreg.HKEY_LOCAL_MACHINE, media.winreg.KEY_WOW64_32KEY):
+            [(r"C:\Program Files (x86)\Mozilla Firefox", "E7CF176E110C211B", 1)]}
+
+    def open_key(root, path, reserved, access):
+        assert path == media.FIREFOX_IDS_KEY
+        view = access & (media.winreg.KEY_WOW64_64KEY | media.winreg.KEY_WOW64_32KEY)
+        if (root, view) not in keys:
+            raise FileNotFoundError(path)
+        return FakeKey(keys[(root, view)])
+
+    def enum_value(key, i):
+        if i >= len(key.values):
+            raise OSError("no more data")
+        return key.values[i]
+
+    monkeypatch.setattr(media.winreg, "OpenKey", open_key)
+    monkeypatch.setattr(media.winreg, "EnumValue", enum_value)
+    assert firefox_aliases() == {"308046b0af4a39cb": "firefox", "e7cf176e110c211b": "firefox"}
+
+
+def test_firefox_aliases_without_firefox(monkeypatch):
+    def missing(*args):
+        raise FileNotFoundError("no está")
+
+    monkeypatch.setattr(media.winreg, "OpenKey", missing)
+    assert firefox_aliases() == {}
 
 def test_no_video_warning_is_logged_once(rig, caplog):
     with caplog.at_level(logging.WARNING, logger="media"):

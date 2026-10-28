@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import asyncio
+import itertools
 import logging
-from typing import Callable
+import winreg
+from typing import Callable, Mapping
 
 from winrt.windows.media.control import (
     GlobalSystemMediaTransportControlsSession as Session,
@@ -15,6 +17,57 @@ from config import Config
 from controller import NONE, PAUSED, PLAYING, Snapshot
 
 log = logging.getLogger("media")
+
+
+FIREFOX_IDS_KEY = r"Software\Mozilla\Firefox\TaskBarIDs"
+
+
+def app_names(app_id: str, aliases: Mapping[str, str] | None = None) -> set[str]:
+    """Nombres con los que se reconoce un app id de SMTC (todos en minúsculas).
+
+    Se compara con nombres completos, no con trozos: "msedge" reconoce a Edge ("MSEdge") pero
+    no a "msedgewebview2.exe", que usan otras apps (Widgets, Outlook...).
+
+        "chrome.exe"                             -> {"chrome.exe", "chrome"}
+        "Mozilla.Firefox_n80bbvh6b1yt2!App"      -> {..., "mozilla.firefox", "mozilla", "firefox"}
+        "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify" -> {..., "spotify"}
+        "308046B0AF4A39CB" (+ alias)             -> {"308046b0af4a39cb", "firefox"}
+    """
+    raw = app_id.strip().lower()
+    names = {raw}
+    if aliases and raw in aliases:
+        names.add(aliases[raw])
+    package, packaged, entry = raw.partition("!")  # apps de la Store: Familia_editor!Entrada
+    base = package.replace("/", "\\").rsplit("\\", 1)[-1]  # por si llega una ruta completa
+    base = base.removesuffix(".exe")
+    family = base.split("_", 1)[0] if packaged else base
+    names.update((base, family, entry, *family.split(".")))
+    names.discard("")
+    return names
+
+
+def firefox_aliases() -> dict[str, str]:
+    """App ids de Firefox instalado con el instalador normal.
+
+    Ese Firefox no se presenta como "firefox" sino con un hash de su carpeta (p. ej.
+    "308046B0AF4A39CB"), que él mismo apunta en el registro: TaskBarIDs = {carpeta: hash}.
+    """
+    found: dict[str, str] = {}
+    for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        for view in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
+            try:
+                key = winreg.OpenKey(root, FIREFOX_IDS_KEY, 0, winreg.KEY_READ | view)
+            except OSError:
+                continue
+            with key:
+                for i in itertools.count():
+                    try:
+                        _name, value, _kind = winreg.EnumValue(key, i)
+                    except OSError:
+                        break
+                    if isinstance(value, str) and value.strip():
+                        found[value.strip().lower()] = "firefox"
+    return found
 
 
 def _state(session: Session | None) -> str:
@@ -32,9 +85,12 @@ class MediaWatcher:
 
     def __init__(self, cfg: Config, loop: asyncio.AbstractEventLoop,
                  on_snapshot: Callable[[Snapshot], None],
-                 on_error: Callable[[str | None], None] = lambda message: None) -> None:
-        """`on_error(mensaje)` si no se pueden leer las sesiones; `on_error(None)` al recuperarse."""
+                 on_error: Callable[[str | None], None] = lambda message: None,
+                 aliases: Mapping[str, str] | None = None) -> None:
+        """`on_error(mensaje)` si no se pueden leer las sesiones; `on_error(None)` al recuperarse.
+        `aliases`: app id -> nombre (por defecto, los de Firefox del registro)."""
         self._cfg = cfg
+        self._aliases = firefox_aliases() if aliases is None else dict(aliases)
         self._loop = loop
         self._on_snapshot = on_snapshot
         self._on_error = on_error
@@ -86,12 +142,13 @@ class MediaWatcher:
         """Nombre corto para estadísticas: la entrada de video_apps que coincide ("chrome")."""
         if session is None:
             return ""
-        app = session.source_app_user_model_id.lower()
-        return next((needle for needle in self._cfg.video_apps if needle in app), app)
+        names = app_names(session.source_app_user_model_id, self._aliases)
+        return next((app for app in self._cfg.video_apps if app in names),
+                    session.source_app_user_model_id.lower())
 
-    def _matches(self, session: Session, needles) -> bool:
-        app = session.source_app_user_model_id.lower()
-        return any(n in app for n in needles)
+    def _matches(self, session: Session, apps) -> bool:
+        names = app_names(session.source_app_user_model_id, self._aliases)
+        return any(app in names for app in apps)
 
     def _sessions(self) -> list[Session]:
         return list(self._manager.get_sessions()) if self._manager else []
