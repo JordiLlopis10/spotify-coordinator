@@ -345,3 +345,18 @@ def test_format_summary(tmp_path):
     (tmp_path / "vacio").mkdir()
     empty, _ = make(tmp_path / "vacio")
     assert "App de vídeo más usada: —" in format_summary(empty.get_summary(), 30)
+
+
+def test_track_dnd_logs_mode(tmp_path):
+    from dnd_manager import DoNotDisturbManager
+    from dnd_state import DoNotDisturbMode
+
+    stats, clock = make(tmp_path)
+    dnd = DoNotDisturbManager(tmp_path / "dnd.json", now=T0)
+    stats.track_dnd(dnd)
+    dnd.enable(DoNotDisturbMode.TIMED_30, T0)
+    dnd.disable()
+    stats.flush()
+    assert [(e["event_type"], e["metadata"]) for e in file_events(tmp_path)] == [
+        ("dnd_enabled", {"mode": "timed_30"}), ("dnd_disabled", {"mode": "timed_30"})]
+    assert stats.get_summary().dnd_usage_count == 1

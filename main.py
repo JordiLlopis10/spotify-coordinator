@@ -11,7 +11,11 @@ from pathlib import Path
 
 from config import load_config
 from controller import Actions, Controller
+from dnd_dialogs import ASK, PRESETS, ask_and_enable
+from dnd_manager import DoNotDisturbManager
+from dnd_state import DoNotDisturbMode
 from media import MediaWatcher
+from statistics_manager import StatisticsManager
 from ui import ButtonUI
 
 TICK_SECONDS = 0.25
@@ -47,6 +51,17 @@ async def amain() -> None:
     log = logging.getLogger("main")
     loop = asyncio.get_running_loop()
 
+    # DND y estadísticas usan time.time() (se guardan en disco); el controlador, monotonic().
+    dnd = DoNotDisturbManager()
+    stats = StatisticsManager(enabled=cfg.statistics.enabled,
+                              retention_days=cfg.statistics.retention_days,
+                              auto_cleanup=cfg.statistics.auto_cleanup)
+    stats.track_dnd(dnd)
+
+    def request_dnd(mode: DoNotDisturbMode) -> None:
+        """Desde cualquier hilo: pide el dato si hace falta (en el hilo de Tk) y activa."""
+        ui.call(lambda root: ask_and_enable(root, dnd, mode))
+
     controller: Controller
     watcher: MediaWatcher
     ui = ButtonUI(
@@ -57,6 +72,10 @@ async def amain() -> None:
             lambda: controller.button_dismissed(time.monotonic())),
         on_interaction=lambda: loop.call_soon_threadsafe(
             lambda: controller.button_interaction(time.monotonic())),
+        position=cfg.ui.button_position,
+        animation=cfg.ui.animation,
+        on_dnd=request_dnd,
+        dnd_options=PRESETS + ASK,
     )
     watcher = MediaWatcher(cfg, loop, lambda snap: controller.update(snap, time.monotonic()))
     shown = {"gen": 0}  # invalida un show pendiente si llega un hide mientras se lee la canción
@@ -77,9 +96,12 @@ async def amain() -> None:
         hide_button=hide_button,
         pause_spotify=watcher.pause_spotify,
         play_spotify=watcher.play_spotify,
-    ))
+        log_event=stats.log_event,
+        video_ended=dnd.on_video_stopped,
+    ), is_dnd_active=lambda: dnd.is_active(time.time()))
 
     ui.start()
+    stats.start()
     await watcher.start()
     log.info("Vigilando sesiones multimedia (vídeo: %s | música: %s). Ctrl+C para salir.",
              "/".join(cfg.video_apps), cfg.spotify_app)
@@ -96,6 +118,7 @@ async def amain() -> None:
     finally:
         watcher.stop()
         ui.stop()
+        stats.stop()
 
 
 def main() -> int:

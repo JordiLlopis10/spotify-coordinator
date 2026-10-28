@@ -17,6 +17,8 @@ from typing import Any, Callable
 import pystray
 from PIL import Image, ImageDraw
 
+from dnd_dialogs import ASK as DND_ASK
+from dnd_dialogs import PRESETS as DND_PRESETS
 from dnd_manager import DoNotDisturbManager
 from dnd_state import TIMED_DURATIONS, DoNotDisturbMode, DoNotDisturbState
 
@@ -36,19 +38,6 @@ class TrayStatus(Enum):
 
 COLORS = {TrayStatus.ACTIVE: "#1db954", TrayStatus.PAUSED: "#f5b400",
           TrayStatus.ERROR: "#e5484d"}
-
-# Opciones de "No molestar" del menú: (texto, modo). Las de duración/hora a elegir
-# necesitan un diálogo (callback ask_dnd).
-DND_PRESETS = [
-    ("Hasta que termine el vídeo", DoNotDisturbMode.SESSION),
-    ("15 minutos", DoNotDisturbMode.TIMED_15),
-    ("30 minutos", DoNotDisturbMode.TIMED_30),
-    ("1 hora", DoNotDisturbMode.TIMED_60),
-]
-DND_ASK = [
-    ("Otra duración…", DoNotDisturbMode.TIMED_CUSTOM),
-    ("Hasta las…", DoNotDisturbMode.UNTIL_TIME),
-]
 
 
 def make_icon(status: TrayStatus) -> Image.Image:

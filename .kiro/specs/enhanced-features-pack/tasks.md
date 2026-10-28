@@ -280,54 +280,56 @@ The implementation uses Python with type hints throughout, maintaining consisten
     - Test animation preview triggering
     - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 8.8, 9.1, 9.2, 9.5_
 
-- [ ] 9. Integrate DoNotDisturbManager with existing components
-  - [ ] 9.1 Modify Controller to check DND state before showing button
+- [x] 9. Integrate DoNotDisturbManager with existing components
+  - [x] 9.1 Modify Controller to check DND state before showing button
     - Import DoNotDisturbManager
     - Create DoNotDisturbManager instance in __init__
     - Check is_active() before calling UI.show_button()
     - Suppress button display when DND is active
     - _Requirements: 2.1, 2.2_
   
-  - [ ] 9.2 Modify ButtonUI to display DND indicator
+  - [-] 9.2 Modify ButtonUI to display DND indicator
+    - **No aplica**: con DND activo el botón nunca se muestra (2.1), así que no hay
+      botón donde poner el indicador; el estado se ve en la bandeja (fase 5).
     - Add visual indicator (badge or color shift) when DND is active
     - Query DND state when rendering button
     - _Requirements: 2.5_
   
-  - [ ] 9.3 Add DND menu to ButtonUI right-click context
+  - [x] 9.3 Add DND menu to ButtonUI right-click context
     - Add right-click handler to button
     - Create popup menu with DND options: Session, 15 min, 30 min, 60 min, Until Time, Disable
     - Call DndManager.enable() with selected mode
     - _Requirements: 2.1, 3.1, 3.2, 3.3_
   
-  - [ ]* 9.4 Write integration tests for DND integration
+  - [x]* 9.4 Write integration tests for DND integration
     - Test button suppression when DND is active
     - Test DND visual indicator on button
     - Test right-click menu activation
     - _Requirements: 2.1, 2.2, 2.5_
 
-- [ ] 10. Integrate AnimationManager with ButtonUI
-  - [ ] 10.1 Modify ButtonUI to use AnimationManager for show/hide
+- [x] 10. Integrate AnimationManager with ButtonUI
+  - [x] 10.1 Modify ButtonUI to use AnimationManager for show/hide
     - Import AnimationManager
     - Create AnimationManager instance with config
     - Replace instant show/hide with animate_show() and animate_hide()
     - Handle animation completion callbacks
     - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7_
   
-  - [ ] 10.2 Update ButtonUI to support configurable positioning
+  - [x] 10.2 Update ButtonUI to support configurable positioning
     - Calculate final position based on config.ui.button_position
     - Support bottom_left, bottom_right, top_left, top_right positions
     - Adjust off-screen starting position based on target position
     - _Requirements: 8.8_
   
-  - [ ]* 10.3 Write integration tests for animated button show/hide
+  - [x]* 10.3 Write integration tests for animated button show/hide
     - Test animation timing accuracy
     - Test different animation types
     - Test position calculations for all four positions
     - Test cancellation of in-progress animation
     - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 6.1, 6.2, 6.3, 6.4, 6.5_
 
-- [ ] 11. Integrate StatisticsManager with all components
-  - [ ] 11.1 Modify Controller to log statistics events
+- [x] 11. Integrate StatisticsManager with all components
+  - [x] 11.1 Modify Controller to log statistics events
     - Import StatisticsManager
     - Create StatisticsManager instance in __init__
     - Log button_shown event when showing button
@@ -337,26 +339,26 @@ The implementation uses Python with type hints throughout, maintaining consisten
     - Log spotify_paused and spotify_resumed events
     - _Requirements: 10.4, 10.5, 10.6, 11.4, 11.5_
   
-  - [ ] 11.2 Modify MediaWatcher to log video events
+  - [x] 11.2 Modify MediaWatcher to log video events
     - Log video_started event when video session detected
     - Log video_paused event when video session pauses
     - Include video app name in metadata
     - _Requirements: 10.4, 11.5_
   
-  - [ ] 11.3 Modify DoNotDisturbManager to log DND events
+  - [x] 11.3 Modify DoNotDisturbManager to log DND events
     - Log dnd_enabled event when DND is activated
     - Log dnd_disabled event when DND is deactivated
     - Include mode in metadata
     - _Requirements: 10.6_
   
-  - [ ]* 11.4 Write integration tests for statistics collection
+  - [x]* 11.4 Write integration tests for statistics collection
     - Test event logging from Controller
     - Test event logging from MediaWatcher
     - Test event logging from DoNotDisturbManager
     - Verify metadata is correct for each event type
     - _Requirements: 10.1, 10.2, 10.3, 10.4, 10.5, 10.6_
 
-- [ ] 12. Checkpoint - Integration phase complete
+- [x] 12. Checkpoint - Integration phase complete
   - Verify all components work together correctly
   - Test DND suppresses button display
   - Test animations work with new positioning

@@ -17,6 +17,18 @@ from dnd_state import MAX_CUSTOM_MINUTES, MIN_CUSTOM_MINUTES, DoNotDisturbMode
 TITLE = "No molestar"
 DEFAULT_MINUTES = 45
 
+# Opciones de los menús (bandeja y clic derecho en el botón): (texto, modo).
+PRESETS = [
+    ("Hasta que termine el vídeo", DoNotDisturbMode.SESSION),
+    ("15 minutos", DoNotDisturbMode.TIMED_15),
+    ("30 minutos", DoNotDisturbMode.TIMED_30),
+    ("1 hora", DoNotDisturbMode.TIMED_60),
+]
+ASK = [  # necesitan un diálogo
+    ("Otra duración…", DoNotDisturbMode.TIMED_CUSTOM),
+    ("Hasta las…", DoNotDisturbMode.UNTIL_TIME),
+]
+
 _TIME = re.compile(r"\s*(\d{1,2})(?:\s*[:.h]\s*(\d{2}))?\s*", re.IGNORECASE)
 
 

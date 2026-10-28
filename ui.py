@@ -1,19 +1,25 @@
-"""Píldora flotante tkinter (topmost, sin bordes, abajo a la izquierda).
+"""Píldora flotante tkinter (topmost, sin bordes, en la esquina configurada).
 
 Zona principal: reanudar Spotify. Zona "✕": descartar sin reproducir.
+Clic derecho: menú de "No molestar". Aparece y desaparece con AnimationManager.
 """
 from __future__ import annotations
 
 import ctypes
+import gc
 import logging
 import queue
 import threading
 import tkinter as tk
 import tkinter.font as tkfont
 from ctypes import wintypes
-from typing import Callable
+from typing import Any, Callable
 
 from PIL import Image, ImageDraw, ImageTk
+
+from animation_manager import AnimationManager, corner_position, slide_offset
+from config import AnimationSettings
+from dnd_state import DoNotDisturbMode
 
 log = logging.getLogger("ui")
 
@@ -30,6 +36,7 @@ HEIGHT_TRACK = 46     # con segunda línea (canción)
 MAX_TEXT = 240         # ancho máximo del texto en px a 96 dpi
 SUBTEXT = "#b3b3b3"
 PAD = 6
+SLIDE_DISTANCE = 60    # px a 96 dpi
 
 
 def _work_area() -> tuple[int, int, int, int]:
@@ -83,12 +90,22 @@ class ButtonUI:
 
     def __init__(self, text: str, on_click: Callable[[], None],
                  on_close: Callable[[], None],
-                 on_interaction: Callable[[], None]) -> None:
+                 on_interaction: Callable[[], None], *,
+                 position: str = "bottom_left",
+                 animation: AnimationSettings | None = None,
+                 on_dnd: Callable[[DoNotDisturbMode], None] | None = None,
+                 dnd_options: list[tuple[str, DoNotDisturbMode]] | None = None) -> None:
+        """`on_dnd(modo)` se llama (en el hilo de Tk) al elegir una opción de `dnd_options`
+        en el menú del clic derecho; sin `on_dnd` no hay menú."""
         self._text = text.lstrip("▶ ").strip() or text
         self._on_click = on_click
         self._on_close = on_close
         self._on_interaction = on_interaction
-        self._cmds: queue.Queue[tuple[str, str | None]] = queue.Queue()
+        self._position = position
+        self._animation = animation or AnimationSettings(type="none")
+        self._on_dnd = on_dnd
+        self._dnd_options = dnd_options or []
+        self._cmds: queue.Queue[tuple[str, Any]] = queue.Queue()
         self._ready = threading.Event()
         self._thread = threading.Thread(target=self._run, name="tk-ui", daemon=True)
 
@@ -105,6 +122,15 @@ class ButtonUI:
 
     def stop(self) -> None:
         self._cmds.put(("quit", None))
+
+    def call(self, fn: Callable[[tk.Tk], None]) -> None:
+        """Ejecuta `fn(root)` en el hilo de Tk (diálogos, ventana de configuración...)."""
+        self._cmds.put(("call", fn))
+
+    def configure(self, *, position: str | None = None,
+                  animation: AnimationSettings | None = None) -> None:
+        """Cambia posición/animación en caliente; se aplica a la siguiente aparición."""
+        self._cmds.put(("config", (position, animation)))
 
     # ---- hilo de Tk -----------------------------------------------------
     def _run(self) -> None:
@@ -126,6 +152,8 @@ class ButtonUI:
         pad, close_w = s(PAD), s(30)
         canvas: tk.Canvas | None = None
         size = [0, 0]
+        anim = AnimationManager(self._animation)
+        menu = self._build_menu(root)
 
         def fit(text: str, f: tkfont.Font, limit: int) -> str:
             if f.measure(text) <= limit:
@@ -184,27 +212,56 @@ class ButtonUI:
             canvas.bind("<Enter>", lambda e: hover_at(e.x))
             canvas.bind("<Leave>", leave)
             canvas.bind("<Button-1>", click)
+            if menu is not None:
+                canvas.bind("<Button-3>", popup)
 
-        def place() -> None:
+        def popup(e) -> None:
+            self._on_interaction()
+            try:
+                menu.tk_popup(e.x_root, e.y_root)
+            finally:
+                menu.grab_release()
+
+        def place() -> tuple[int, int]:
             root.update_idletasks()
-            left, _t, _r, bottom = _work_area()
             w, h = size
-            # Cambiado: ahora posiciona en la esquina inferior IZQUIERDA
-            root.geometry(f"{w}x{h}+{left + s(MARGIN)}+{bottom - h - s(MARGIN)}")
+            x, y = corner_position(self._position, w, h, _work_area(), s(MARGIN))
+            root.geometry(f"{w}x{h}+{x}+{y}")
+            return x, y
+
+        def offset() -> tuple[int, int]:
+            return slide_offset(self._position, s(SLIDE_DISTANCE))
 
         def pump() -> None:
             try:
                 while True:
                     cmd, arg = self._cmds.get_nowait()
                     if cmd == "show":
+                        anim.cancel()
                         build(arg)
-                        place()
+                        x, y = place()
+                        # aplica ya el primer fotograma (transparente/desplazado) y luego se muestra
+                        anim.animate_show(root, x, y, lambda: None, offset())
                         root.deiconify()
                         root.attributes("-topmost", True)
                         root.lift()
                     elif cmd == "hide":
-                        root.withdraw()
+                        if root.winfo_viewable():
+                            anim.animate_hide(root, root.withdraw, offset())
+                    elif cmd == "config":
+                        position, animation = arg
+                        if position is not None:
+                            self._position = position
+                        if animation is not None:
+                            self._animation = animation
+                            anim.update_config(animation)
+                    elif cmd == "call":
+                        try:
+                            arg(root)
+                        except Exception:
+                            log.exception("Error en una tarea del hilo de Tk")
                     elif cmd == "quit":
+                        anim.cancel()
                         root.destroy()
                         return
             except queue.Empty:
@@ -214,3 +271,19 @@ class ButtonUI:
         root.after(100, pump)
         self._ready.set()
         root.mainloop()
+        # Liberar aquí, en el hilo de Tk, todo lo que toca Tcl (raíz, fuentes, imágenes y los
+        # closures que las referencian). Si lo recolectara el hilo principal al salir, Tcl
+        # abortaría el proceso: "Tcl_AsyncDelete: async handler deleted by the wrong thread".
+        root = canvas = font = small = anim = menu = None
+        build = place = pump = popup = offset = fit = None  # noqa: F841
+        gc.collect()
+
+    def _build_menu(self, root: tk.Tk) -> tk.Menu | None:
+        if self._on_dnd is None or not self._dnd_options:
+            return None
+        menu = tk.Menu(root, tearoff=False)
+        menu.add_command(label="No molestar", state="disabled")
+        menu.add_separator()
+        for label, mode in self._dnd_options:
+            menu.add_command(label=label, command=lambda m=mode: self._on_dnd(m))
+        return menu

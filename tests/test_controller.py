@@ -180,3 +180,145 @@ def test_button_closes_if_spotify_starts_elsewhere(env):
     c.tick(15)
     c.update(S(PAUSED, PLAYING), 16)
     assert r.calls == ["show", "hide"]
+
+
+# ---- No molestar y estadísticas ----------------------------------------------------
+from statistics_manager import EventType as E  # noqa: E402
+
+
+class FullRec(Rec):
+    def __init__(self):
+        super().__init__()
+        self.events = []
+        self.actions.log_event = lambda kind, meta: self.events.append((kind, meta))
+        self.actions.video_ended = lambda: self.calls.append("video_ended")
+
+
+@pytest.fixture
+def full():
+    rec, dnd = FullRec(), {"on": False}
+    return Controller(Config(), rec.actions, is_dnd_active=lambda: dnd["on"]), rec, dnd
+
+
+def pause_after_playing(c, app="chrome"):
+    c.update(Snapshot(PLAYING, PAUSED, app), 0)
+    c.update(Snapshot(PAUSED, PAUSED, app), 10)
+
+
+def test_dnd_suppresses_button(full):
+    c, r, dnd = full
+    dnd["on"] = True
+    pause_after_playing(c)
+    c.tick(15)
+    c.tick(60)
+    assert r.calls == []
+
+
+def test_button_appears_if_dnd_ends_during_the_pause(full):
+    c, r, dnd = full
+    dnd["on"] = True
+    pause_after_playing(c)
+    c.tick(15)
+    dnd["on"] = False
+    c.tick(20)
+    assert r.calls == ["show"]
+
+
+def test_enabling_dnd_hides_visible_button(full):
+    c, r, dnd = full
+    pause_after_playing(c)
+    c.tick(15)
+    dnd["on"] = True  # p. ej. desde el menú del propio botón
+    c.tick(16)
+    assert r.calls == ["show", "hide"]
+    dnd["on"] = False
+    c.tick(30)
+    assert r.calls == ["show", "hide"]  # no se repite en esta misma pausa
+
+
+def test_dnd_does_not_stop_pausing_spotify(full):
+    c, r, dnd = full
+    dnd["on"] = True
+    c.update(S(PAUSED, PLAYING), 0)
+    c.update(S(PLAYING, PLAYING), 5)
+    c.tick(6.1)
+    assert r.calls == ["pause"]
+
+
+def test_video_ended_after_debounce(full):
+    c, r, dnd = full
+    c.update(S(PLAYING, PAUSED), 0)
+    c.update(S(NONE, PAUSED), 10)
+    c.tick(10.5)
+    assert "video_ended" not in r.calls
+    c.tick(11)
+    assert r.calls.count("video_ended") == 1
+    c.tick(50)
+    assert r.calls.count("video_ended") == 1
+
+
+def test_brief_session_flicker_is_not_an_end(full):
+    c, r, dnd = full
+    c.update(S(PLAYING, PAUSED), 0)
+    c.update(S(NONE, PAUSED), 10)
+    c.update(S(PLAYING, PAUSED), 10.5)
+    c.tick(20)
+    assert "video_ended" not in r.calls
+
+
+def test_no_video_ended_without_a_video_first(full):
+    c, r, dnd = full
+    c.update(S(NONE, PAUSED), 0)
+    c.tick(30)
+    assert "video_ended" not in r.calls
+
+
+def test_statistics_events_for_accept(full):
+    c, r, _ = full
+    pause_after_playing(c, "msedge")
+    c.tick(15)
+    c.button_clicked(19.5)
+    assert r.events == [
+        (E.VIDEO_STARTED, {"video_app": "msedge"}),
+        (E.VIDEO_PAUSED, {"video_app": "msedge"}),
+        (E.BUTTON_SHOWN, {"video_app": "msedge"}),
+        (E.BUTTON_ACCEPTED, {"decision_time": 4.5}),
+        (E.SPOTIFY_RESUMED, {}),
+    ]
+
+
+def test_statistics_events_for_dismiss_and_timeout(full):
+    c, r, _ = full
+    pause_after_playing(c)
+    c.tick(15)
+    c.button_dismissed(17)
+    assert r.events[-1] == (E.BUTTON_DISMISSED, {"decision_time": 2.0})
+    c.update(S(PLAYING, PAUSED), 20)
+    c.tick(21)  # pasa el debounce: el vídeo vuelve a sonar
+    c.update(S(PAUSED, PAUSED), 30)
+    c.tick(35)
+    c.tick(95)
+    assert r.events[-1] == (E.BUTTON_TIMEOUT, {})
+
+
+def test_statistics_event_for_auto_pause(full):
+    c, r, _ = full
+    c.update(S(PAUSED, PLAYING), 0)
+    c.update(S(PLAYING, PLAYING), 5)
+    c.tick(6.1)
+    assert (E.SPOTIFY_PAUSED, {}) in r.events
+
+
+def test_startup_paused_does_not_log_video_paused(full):
+    c, r, _ = full
+    c.update(S(PAUSED, PAUSED), 0)
+    c.tick(10)
+    assert all(kind is not E.VIDEO_PAUSED for kind, _ in r.events)
+
+
+def test_update_config_changes_timings(full):
+    c, r, _ = full
+    c.update_config(Config(wait_seconds=1.0))
+    pause_after_playing(c)
+    c.tick(11)
+    assert r.calls == ["show"]

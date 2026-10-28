@@ -66,6 +66,18 @@ class MediaWatcher:
         self._loop.call_soon_threadsafe(self.refresh)
 
     # ---- lectura de estado ---------------------------------------------
+    def update_config(self, cfg: Config) -> None:
+        """Nuevas apps de vídeo/música en caliente; se aplican en el siguiente refresh()."""
+        self._cfg = cfg
+        self._warned_no_video = False
+
+    def _app_name(self, session: Session | None) -> str:
+        """Nombre corto para estadísticas: la entrada de video_apps que coincide ("chrome")."""
+        if session is None:
+            return ""
+        app = session.source_app_user_model_id.lower()
+        return next((needle for needle in self._cfg.video_apps if needle in app), app)
+
     def _matches(self, session: Session, needles) -> bool:
         app = session.source_app_user_model_id.lower()
         return any(n in app for n in needles)
@@ -115,7 +127,7 @@ class MediaWatcher:
             video = self._pick_video(sessions)
             spotify = next(
                 (s for s in sessions if self._matches(s, (self._cfg.spotify_app,))), None)
-            snap = Snapshot(_state(video), _state(spotify))
+            snap = Snapshot(_state(video), _state(spotify), self._app_name(video))
         except OSError as exc:
             log.warning("Error leyendo sesiones multimedia: %s", exc)
             return

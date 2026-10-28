@@ -465,6 +465,20 @@ class StatisticsManager:
                              d.dnd_enabled, json.dumps(d.video_app_usage, sort_keys=True)])
         atomic_write_text(Path(output_path), buf.getvalue())
 
+    def track_dnd(self, dnd: Any) -> None:
+        """Registra dnd_enabled/dnd_disabled (con el modo) escuchando a un DoNotDisturbManager."""
+        last_mode: list[str] = []
+
+        def listener(state: Any) -> None:
+            if state is not None:
+                last_mode[:] = [state.mode.value]
+                self.log_event(EventType.DND_ENABLED, {"mode": state.mode.value})
+            else:
+                self.log_event(EventType.DND_DISABLED,
+                               {"mode": last_mode[0]} if last_mode else {})
+
+        dnd.add_listener(listener)
+
     def generate_html_dashboard(self, output_path: Path | str, days: int = 30) -> None:
         """Página autónoma con Chart.js (CDN). Los datos van incrustados: no se envía nada."""
         daily = self.daily_stats(days)

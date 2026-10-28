@@ -14,6 +14,11 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
 - No hay sesión de Spotify, o Spotify ya suena → no se muestra el botón.
 - Al arrancar con vídeo y Spotify sonando a la vez → se pausa Spotify.
 - Sin sesión de vídeo → aviso en consola/log con instrucciones.
+- **No molestar** (clic derecho en el botón; en la fase 5 también desde la bandeja): el botón no se
+  ofrece mientras dure; si se activa con el botón visible, se cierra; si caduca durante la misma
+  pausa, el botón aparece. La pausa automática de Spotify al reproducir vídeo sigue funcionando.
+- El botón aparece/desaparece animado y en la esquina de `ui.button_position` (config.json).
+- Se registran estadísticas de uso en `events.json`/`stats.db` (si `statistics.enabled`).
 
 ## Mejoras Visuales Recientes (Diciembre 2024)
 ### Rendering Mejorado del Botón
@@ -32,12 +37,20 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
 ## Arquitectura
 - `controller.py` — lógica pura (debounce, esperas, autocierre). Sin winrt ni tkinter; el reloj
   se inyecta (`now`), por eso es testeable. **Aquí van los cambios de comportamiento.**
+  Recibe `is_dnd_active()`; `Actions.log_event` (estadísticas) y `Actions.video_ended` (la sesión
+  de vídeo desaparece durante `debounce_seconds` → fin del modo SESSION). Los eventos de vídeo
+  salen de las transiciones ya filtradas por el debounce.
 - `media.py` — `MediaWatcher`: eventos SMTC (`sessions_changed`, `current_session_changed`,
-  `playback_info_changed`) → `Snapshot(video, spotify)`; polling de respaldo cada `poll_seconds`;
+  `playback_info_changed`) → `Snapshot(video, spotify, video_app)`; polling de respaldo cada
+  `poll_seconds`; `video_app` es la entrada de `video_apps` que coincide ("chrome");
   `pause_spotify()/play_spotify()` con `try_pause_async/try_play_async`.
 - `ui.py` — píldora en Canvas de tkinter en un hilo propio (cola de comandos, `-transparentcolor`
   para las esquinas redondeadas, escala DPI). **MEJORADO**: Super-sampling 8x y antialiasing avanzado.
-  Callbacks: `on_click`, `on_close`, `on_interaction`.
+  Callbacks: `on_click`, `on_close`, `on_interaction`, `on_dnd(modo)` (menú del clic derecho).
+  `call(fn)` ejecuta `fn(root)` en el hilo de Tk (diálogos); `configure(position=, animation=)`.
+  Al acabar `mainloop()` suelta referencias y hace `gc.collect()` en su hilo: si no, al salir el
+  proceso Tcl abortaba con "Tcl_AsyncDelete: async handler deleted by the wrong thread" (exit 3,
+  fallo que ya existía antes).
 - `main.py` — asyncio: cablea todo; tick de 0.25 s al controlador; logging (a fichero
   `spotify_coordinator.log` si no hay consola, es decir con `pythonw`); mutex de instancia única.
 - `config.py` / `config.json` — configuración `frozen` con secciones `ui` (posición, `animation`),
@@ -67,14 +80,17 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
   animación con la píldora real). `form_from_config`/`config_from_form` son puras. Guardar =
   escribe + `on_apply` + cierra; Aplicar = igual sin cerrar. `python config_gui.py` la abre sola.
 - `dnd_dialogs.py` — diálogos de "Otra duración…" (minutos) y "Hasta las…" (acepta 18:30, 9.05, 18h).
-- Aún **nada está cableado** en `controller.py`/`ui.py`/`main.py` (fase 4).
+- Cableado en `main.py` (fase 4): DND + estadísticas + animación/posición + menú del botón.
+  Pendiente (fase 5): bandeja, ventana de configuración, recarga en caliente, atajo de teclado.
   Plan en `.kiro/specs/enhanced-features-pack/tasks.md`.
 - Relojes: `Controller` usa `time.monotonic()`; DND y estadísticas usan `time.time()` (se persisten).
 - `install_startup.py` — acceso directo en Startup (`--remove` para quitarlo).
 - `run.bat` (con consola, acepta `--debug`) / `run_silent.bat` (pythonw).
 - `tests/` — `test_controller.py` (lógica), `test_ui_improvements.py` (render), y con hypothesis:
   `test_config.py`, `test_dnd_manager.py`, `test_animation_manager.py` (ventana y reloj falsos),
-  `test_statistics_manager.py`. `pytest.ini` limita a `tests/`: `test_button_visual.py`
+  `test_statistics_manager.py`, `test_system_tray.py`, `test_config_gui.py` (Tk real en el hilo
+  principal), `test_integration.py` (controlador + DND + estadísticas reales, sin Tk ni winrt).
+  `strategies.py` = estrategias compartidas. `pytest.ini` limita a `tests/`: `test_button_visual.py`
   de la raíz es una prueba manual que abre el botón real (si pytest la recoge, Tk revienta al salir).
 
 Flujo: eventos WinRT (otros hilos) → `call_soon_threadsafe` → `MediaWatcher.refresh()` →
@@ -82,7 +98,7 @@ Flujo: eventos WinRT (otros hilos) → `call_soon_threadsafe` → `MediaWatcher.
 
 ## Comandos
 ```powershell
-.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 234 a 28/10/2026)
+.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 253 a 28/10/2026)
 .\run.bat --debug                            # ejecutar con logs detallados
 .\run_silent.bat                             # ejecutar sin consola
 .\.venv\Scripts\python install_startup.py    # arrancar con Windows (--remove para quitar)
@@ -114,6 +130,4 @@ No comprobado: arranque real tras reiniciar Windows, autocierre a 60 s en pantal
 Firefox/Edge, aviso de "sin sesión de vídeo", varias pestañas reproduciendo a la vez.
 
 ## Ideas pendientes
-- Modo "no molestar" (que la ✕ silencie hasta cerrar el vídeo o durante N minutos).
-- Icono en la bandeja del sistema (pausar/activar la utilidad, salir).
 - Comprobar el comportamiento con varias pestañas y con Edge/Firefox.
