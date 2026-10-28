@@ -66,43 +66,43 @@ The implementation uses Python with type hints throughout, maintaining consisten
     - Test Until Time mode with various clock times
     - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 4.1, 4.2, 4.3, 4.4_
 
-- [ ] 4. Implement AnimationManager component
-  - [ ] 4.1 Create AnimationManager class with animation types
+- [x] 4. Implement AnimationManager component
+  - [x] 4.1 Create AnimationManager class with animation types
     - Create AnimationType enum with NONE, FADE, SLIDE, FADE_SLIDE
     - Create AnimationConfig dataclass with type, duration_ms, enabled fields
     - Implement __init__ with AnimationConfig parameter
     - Implement update_config() method for live configuration updates
     - _Requirements: 5.1, 5.2_
   
-  - [ ] 4.2 Implement fade animation logic
+  - [x] 4.2 Implement fade animation logic
     - Implement animate_show() with opacity interpolation from 0.0 to 1.0
     - Implement animate_hide() with opacity interpolation from 1.0 to 0.0
     - Use window.attributes('-alpha', value) for opacity control
     - _Requirements: 5.3, 5.4_
   
-  - [ ] 4.3 Implement slide animation logic
+  - [x] 4.3 Implement slide animation logic
     - Implement position interpolation from off-screen to final position (show)
     - Implement position interpolation from final position to off-screen (hide)
     - Use window.geometry() for position updates
     - _Requirements: 5.5, 5.6_
   
-  - [ ] 4.4 Implement combined fade_slide animation
+  - [x] 4.4 Implement combined fade_slide animation
     - Apply both fade and slide transformations simultaneously
     - _Requirements: 5.7_
   
-  - [ ] 4.5 Implement timing and easing functions
+  - [x] 4.5 Implement timing and easing functions
     - Use time-based interpolation with time.time() for consistent speed
     - Implement ease-out function: t => 1 - (1 - t)^2
     - Target 60 FPS with 16ms frame intervals using window.after()
     - Cancel in-progress animation if new animation requested
     - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5_
   
-  - [ ]* 4.6 Write property test for animation interpolation bounds
+  - [x]* 4.6 Write property test for animation interpolation bounds
     - **Property 3: Animation Interpolation Bounds**
     - For any timestamp in animation range, interpolated values are always within [0, 1]
     - **Validates: Requirements 6.1, 6.2, 6.4**
   
-  - [ ]* 4.7 Write unit tests for AnimationManager
+  - [x]* 4.7 Write unit tests for AnimationManager
     - Test animation timing accuracy (within ±50ms of configured duration)
     - Test animation cancellation when new animation requested
     - Test ease-out function produces correct values
