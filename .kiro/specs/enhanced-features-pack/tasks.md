@@ -162,15 +162,15 @@ The implementation uses Python with type hints throughout, maintaining consisten
   - Verify state persistence works correctly
   - Ask the user if questions arise
 
-- [ ] 7. Implement SystemTrayIcon component
-  - [ ] 7.1 Create SystemTrayIcon class with pystray integration
+- [x] 7. Implement SystemTrayIcon component
+  - [x] 7.1 Create SystemTrayIcon class with pystray integration
     - Implement __init__ with controller, config, on_config, on_stats callback parameters
     - Create icon images for three states: active (green), paused (yellow), error (red)
     - Implement start() method to run pystray in background thread
     - Implement stop() method to cleanup and terminate thread
     - _Requirements: 1.1, 1.2, 1.3, 1.4_
   
-  - [ ] 7.2 Implement tray icon context menu
+  - [x] 7.2 Implement tray icon context menu
     - Create menu with items: Toggle Monitoring, Show Status, Open Configuration, View Statistics, Exit
     - Implement menu action handlers for each item
     - Integrate with DoNotDisturbManager for Toggle Monitoring
@@ -178,14 +178,14 @@ The implementation uses Python with type hints throughout, maintaining consisten
     - Call on_stats callback for View Statistics
     - _Requirements: 1.5, 27.1, 27.2, 27.3, 27.4, 27.5_
   
-  - [ ] 7.3 Implement status updates and notifications
+  - [x] 7.3 Implement status updates and notifications
     - Implement update_status() method to change icon based on TrayStatus enum
     - Make update_status() thread-safe (can be called from any thread)
     - Implement show_notification() method for system notifications
     - Make show_notification() thread-safe
     - _Requirements: 1.2, 1.3, 1.4, 1.7, 2.4, 17.2_
   
-  - [ ] 7.4 Implement icon hover tooltip with DND state
+  - [x] 7.4 Implement icon hover tooltip with DND state
     - Display current status on hover
     - Show remaining time for timed DND modes
     - Show "Paused until video ends" for session mode
@@ -193,12 +193,12 @@ The implementation uses Python with type hints throughout, maintaining consisten
     - Show "Active" when DND is off
     - _Requirements: 1.6, 30.1, 30.2, 30.3, 30.4, 30.5_
   
-  - [ ] 7.5 Implement graceful cleanup on application exit
+  - [x] 7.5 Implement graceful cleanup on application exit
     - Remove icon from system tray on stop()
     - Join background thread properly
     - _Requirements: 1.8_
   
-  - [ ]* 7.6 Write unit tests for SystemTrayIcon
+  - [x]* 7.6 Write unit tests for SystemTrayIcon
     - Test icon creation and state transitions
     - Test menu action callbacks
     - Test notification display
