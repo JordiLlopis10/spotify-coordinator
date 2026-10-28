@@ -1,0 +1,11 @@
+# python -m pytest --cov  (informe en consola; --cov-report=html para htmlcov/)
+[run]
+source = .
+omit =
+    tests/*
+    test_button_visual.py
+    .venv/*
+
+[report]
+show_missing = true
+skip_covered = true

@@ -100,7 +100,7 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
 - `hotkeys.py` — `HotkeyManager` (RegisterHotKey en un hilo con su bucle de mensajes);
   `normalize_hotkey("Alt+Ctrl+S")` → `"ctrl+alt+s"`, `format_hotkey()` para mostrarlo.
 - `dnd_dialogs.py` — diálogos de "Otra duración…" (minutos) y "Hasta las…" (acepta 18:30, 9.05, 18h).
-- Plan y estado por tareas en `.kiro/specs/enhanced-features-pack/tasks.md` (fases 1-6 hechas).
+- Plan y estado por tareas en `.kiro/specs/enhanced-features-pack/tasks.md` (fases 1-7 hechas).
   Pendiente pedido por el usuario: rediseño del dashboard (tarea 25), futurista pero claro.
 - Relojes: `Controller` usa `time.monotonic()`; DND y estadísticas usan `time.time()` (se persisten).
 - `install_startup.py` — acceso directo en Startup (`--remove` para quitarlo).
@@ -112,13 +112,22 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
   `test_error_handling.py`, `test_hotkeys.py` (registra atajos reales poco usados, Ctrl+Alt+Shift+F24, y los pulsa con
   keybd_event). `strategies.py` = estrategias compartidas. `pytest.ini` limita a `tests/`: `test_button_visual.py`
   de la raíz es una prueba manual que abre el botón real (si pytest la recoge, Tk revienta al salir).
+  `mock_smtc.py` (SMTC falso, eventos en otro hilo como en Windows) + `test_media_watcher.py`.
+  `ui_harness.py` (`UITestHarness`: ejecuta en el hilo de Tk, hover/clic con event_generate,
+  capturas con ImageGrab) + `test_visual.py`: `_render` a 96/120/144 dpi y el botón real al DPI
+  del equipo (marca `visual`: abre el botón arriba a la derecha un momento). Referencias en
+  `tests/visual/` (sin referencia se guarda y el test se salta; `UPDATE_VISUAL=1` las regenera;
+  si falla, la captura queda en `tests/visual/failed/`). `conftest.py`: perfiles de hypothesis
+  (`HYPOTHESIS_PROFILE=thorough` = 1000 ejemplos).
 
 Flujo: eventos WinRT (otros hilos) → `call_soon_threadsafe` → `MediaWatcher.refresh()` →
 `Controller.update(snapshot, now)` → `Actions` (ui.show/hide, pause/play Spotify).
 
 ## Comandos
 ```powershell
-.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 299 a 28/10/2026)
+.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 371 a 28/10/2026)
+.\.venv\Scripts\python -m pytest -q -m "not visual"   # sin abrir ventanas
+.\.venv\Scripts\python -m pytest -q --cov    # cobertura (.coveragerc)
 .\run.bat --debug                            # ejecutar con logs detallados
 .\run_silent.bat                             # ejecutar sin consola
 .\.venv\Scripts\python install_startup.py    # arrancar con Windows (--remove para quitar)

@@ -61,6 +61,7 @@ class MediaWatcher:
         self.refresh()
 
     def stop(self) -> None:
+        """Quita todas las suscripciones; se puede llamar varias veces."""
         for session, token in self._tokens.values():
             try:
                 session.remove_playback_info_changed(token)
@@ -70,6 +71,7 @@ class MediaWatcher:
         if self._manager is not None:
             self._manager.remove_sessions_changed(self._tok_sessions)
             self._manager.remove_current_session_changed(self._tok_current)
+            self._manager = None
 
     def _poke(self) -> None:
         self._loop.call_soon_threadsafe(self.refresh)

@@ -179,6 +179,59 @@ def test_invalid_lines_are_skipped(tmp_path, caplog):
     assert any("2 líneas inválidas" in r.getMessage() for r in caplog.records)
 
 
+
+@pytest.mark.parametrize("line", [
+    "[1, 2]",                                                       # no es un objeto
+    json.dumps({"timestamp": True, "event_type": "button_shown"}),  # bool no es una fecha
+    json.dumps({"timestamp": "ayer", "event_type": "button_shown"}),
+    '{"timestamp": Infinity, "event_type": "button_shown"}',
+    json.dumps({"timestamp": 1, "event_type": "button_shown", "metadata": [1]}),
+])
+def test_malformed_event_lines_are_rejected(line):
+    with pytest.raises(ValueError):
+        Event.from_json(line)
+
+
+def test_unreadable_events_file_reads_as_empty(tmp_path, caplog):
+    (tmp_path / "events.json").mkdir()  # existe pero no se puede leer como fichero
+    stats, _ = make(tmp_path)
+    assert stats.read_events() == []
+    assert any("No se pudo leer events.json" in r.getMessage() for r in caplog.records)
+
+
+def test_enable_and_disable(tmp_path):
+    stats, _ = make(tmp_path)
+    stats.disable()
+    assert not stats.enabled
+    stats.log_event(E.BUTTON_SHOWN)
+    stats.enable()
+    stats.log_event(E.BUTTON_ACCEPTED)
+    assert [e.event_type for e in stats.read_events()] == [E.BUTTON_ACCEPTED]
+
+
+def test_start_twice_keeps_one_thread(tmp_path):
+    stats, _ = make(tmp_path)
+    stats.start()
+    thread = stats._thread
+    stats.start()
+    assert stats._thread is thread
+    stats.stop()
+    assert stats._thread is None
+
+
+def test_maintenance_errors_do_not_kill_the_thread(tmp_path, caplog, monkeypatch):
+    stats, _ = make(tmp_path)
+
+    def boom():
+        raise RuntimeError("disco lleno")
+
+    monkeypatch.setattr(stats, "aggregate", boom)
+    stats.start()
+    stats.log_event(E.BUTTON_SHOWN)
+    stats.stop()
+    assert any("Fallo en el mantenimiento" in r.getMessage() for r in caplog.records)
+    assert len(file_events(tmp_path)) == 1  # el lote final se escribió igual
+
 # ---- resumen ------------------------------------------------------------------
 def scenario(stats, clock):
     """Dos días: 3 botones (1 aceptado a los 4 s, 1 descartado a los 2 s, 1 sin respuesta)."""
@@ -273,6 +326,45 @@ def test_falls_back_to_memory_when_database_fails(tmp_path, caplog, monkeypatch)
     assert len(file_events(tmp_path)) == 14
 
 
+
+def test_locked_database_at_startup_is_left_alone(tmp_path, caplog, monkeypatch):
+    def locked(self):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(StatisticsManager, "_connect", locked)
+    make(tmp_path)
+    assert any("bloqueada" in r.getMessage() for r in caplog.records)
+    assert not (tmp_path / "stats.db.corrupt").exists()
+
+
+def test_database_that_cannot_be_recreated(tmp_path, caplog, monkeypatch):
+    def broken(self):
+        raise sqlite3.DatabaseError("file is not a database")
+
+    monkeypatch.setattr(StatisticsManager, "_connect", broken)
+    stats, clock = make(tmp_path)
+    assert any("No se pudo recrear stats.db" in r.getMessage() for r in caplog.records)
+    scenario(stats, clock)
+    assert stats.get_summary().total_button_shows == 3  # sigue funcionando en memoria
+
+
+def test_daily_stats_fall_back_when_reading_fails(tmp_path, caplog, monkeypatch):
+    stats, clock = make(tmp_path)
+    scenario(stats, clock)
+    real = stats._connect
+    calls = []
+
+    def flaky():
+        calls.append(1)
+        if len(calls) > 1:  # aggregate() funciona, la lectura posterior no
+            raise sqlite3.OperationalError("disk I/O error")
+        return real()
+
+    monkeypatch.setattr(stats, "_connect", flaky)
+    days = stats.daily_stats(30)
+    assert sum(d.button_shows for d in days) == 3
+    assert any("calculo en memoria" in r.getMessage() for r in caplog.records)
+
 # ---- limpieza -------------------------------------------------------------------
 def test_clear_old_events(tmp_path):
     stats, clock = make(tmp_path)
@@ -296,6 +388,23 @@ def test_background_maintenance_cleans_and_aggregates(tmp_path):
     daily, _ = db_rows(tmp_path / "stats.db")
     assert [r[0] for r in daily] == ["2026-06-10"]
 
+
+
+def test_cleanup_write_failure_keeps_events(tmp_path, caplog, monkeypatch):
+    import statistics_manager
+
+    stats, clock = make(tmp_path)
+    log_at(stats, clock, T0 - 100 * 86400, E.BUTTON_SHOWN)
+    clock.t = T0
+    stats.flush()
+
+    def fail(path, text):
+        raise PermissionError("en uso por OneDrive")
+
+    monkeypatch.setattr(statistics_manager, "atomic_write_text", fail)
+    assert stats.clear_old_events(90) == 0
+    assert len(stats.read_events()) == 1
+    assert any("No se pudo limpiar" in r.getMessage() for r in caplog.records)
 
 # ---- exportación ----------------------------------------------------------------
 def test_export_csv(tmp_path):

@@ -289,3 +289,45 @@ def test_concurrent_refresh(env):
     for t in threads:
         t.join()
     assert errors == []
+
+
+# ---- Property 5: el icono refleja siempre el estado lógico ------------------
+from hypothesis import given, settings, strategies as st  # noqa: E402
+
+OPS = st.lists(st.one_of(
+    st.tuples(st.just("enable"), st.sampled_from([M.SESSION, M.TIMED_15, M.TIMED_30])),
+    st.tuples(st.just("disable"), st.none()),
+    st.tuples(st.just("error"), st.sampled_from(["SMTC no responde", "Otro fallo"])),
+    st.tuples(st.just("error"), st.none()),
+    st.tuples(st.just("wait"), st.integers(1, 40 * 60)),
+), max_size=12)
+
+
+@settings(max_examples=40, deadline=None)
+@given(ops=OPS)
+def test_icon_always_matches_logical_state(ops):
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        e = Env(Path(tmp))
+        assert e.tray.start()
+        error = None
+        try:
+            for op, arg in ops:
+                if op == "enable":
+                    e.dnd.enable(arg, e.clock())
+                elif op == "disable":
+                    e.dnd.disable()
+                elif op == "error":
+                    error = arg
+                    e.tray.set_error(arg)
+                else:
+                    e.clock.t += arg
+                    e.tray.refresh()  # lo que hace el hilo de refresco cada pocos segundos
+                active = e.dnd.is_active(e.clock())
+                expected = (TrayStatus.ERROR if error else
+                            TrayStatus.PAUSED if active else TrayStatus.ACTIVE)
+                state = e.dnd.get_state() if active else None
+                assert e.icon.icon is e.tray._images[expected], (op, arg)
+                assert e.icon.title == tooltip(state, error, e.clock())
+        finally:
+            e.tray.stop()

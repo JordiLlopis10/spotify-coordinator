@@ -480,49 +480,56 @@ The implementation uses Python with type hints throughout, maintaining consisten
   - Verify user is informed of errors appropriately
   - Ask the user if questions arise
 
-- [ ] 18. Implement comprehensive testing infrastructure
-  - [ ] 18.1 Create MockSMTC class for testing MediaWatcher
+- [x] 18. Implement comprehensive testing infrastructure
+  - [x] 18.1 Create MockSMTC class for testing MediaWatcher
     - Implement mock session creation
     - Implement session changed callbacks
     - Allow programmatic session changes in tests
     - _Requirements: 14.1, 14.2, 14.3, 14.4_
   
-  - [ ] 18.2 Create UITestHarness class for UI testing
+  - [x] 18.2 Create UITestHarness class for UI testing
     - Implement screenshot capture using Pillow
     - Implement image comparison with configurable threshold
     - Implement hover event simulation
     - Implement click event simulation
     - _Requirements: 15.1, 15.2, 15.3, 15.4, 15.5_
   
-  - [ ] 18.3 Write MediaWatcher integration tests
+  - [x] 18.3 Write MediaWatcher integration tests
     - Test video detection for chrome, msedge, firefox
     - Test Spotify session tracking
     - Test multiple session handling
     - Use MockSMTC for deterministic testing
     - _Requirements: 14.5_
   
-  - [ ] 18.4 Write ButtonUI visual regression tests
+  - [x] 18.4 Write ButtonUI visual regression tests
     - Capture screenshots in normal, hover main, hover close states
     - Compare with reference images (allow 1% difference)
     - Test across different DPI settings (96, 120, 144 if possible)
+    - Nota: 96/120/144 sobre `_render` (PIL puro); en pantalla solo al DPI del equipo
+      (cambiar el DPI de Windows exige cerrar sesión).
     - Validate animation frames at 0%, 50%, 100%
     - _Requirements: 15.6_
   
-  - [ ] 18.5 Verify property-based tests are in place
+  - [x] 18.5 Verify property-based tests are in place
     - Ensure hypothesis is configured correctly
     - Verify Property 1: Configuration round-trip
     - Verify Property 2: DND time calculations
     - Verify Property 3: Animation interpolation bounds
     - Verify Property 4: Statistics aggregation idempotence
     - Verify Property 5: Event log integrity
+    - Nota: con la numeración de design.md, P5 (bandeja = estado lógico) se añadió en
+      test_system_tray.py; P9 (colas entre hilos) va con la tarea 19.
     - _Requirements: 16.1, 16.2, 16.3, 16.4, 16.5, 16.6_
   
-  - [ ]* 18.6 Achieve target test coverage
+  - [x]* 18.6 Achieve target test coverage
     - Run pytest with coverage plugin
     - Verify core logic (Controller, DoNotDisturb, Statistics) has 95%+ coverage
     - Verify UI components (ButtonUI, ConfigGUI, SystemTrayIcon) have 85%+ coverage
     - Verify all critical user flows are covered by integration tests
     - Generate coverage report
+    - Resultado (código de la app, sin tests): 87 % total; controller 98 %, dnd 100 %,
+      estadísticas 99 %, ui 89 %, config_gui 93 %, bandeja 92 %.
+      main.py 21 % (pegamento con Tk/winrt/pystray reales; tarea 23).
 
 - [ ] 19. Implement thread safety measures
   - [ ] 19.1 Ensure StatisticsManager uses thread-safe queue
