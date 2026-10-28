@@ -3,14 +3,19 @@
 pystray corre en su propio hilo (en win32 la ventana se crea y atiende dentro de
 `Icon.run()`); los menús se ejecutan en ese hilo, así que los callbacks que abren
 ventanas Tk deben pasar la petición al hilo de Tk. Los métodos públicos son seguros
-desde cualquier hilo.
+desde cualquier hilo: los cambios del icono se encolan y los aplica el hilo de pystray
+(se le avisa con un mensaje de Windows a su ventana). Así nunca se reconstruye el menú
+desde otro hilo mientras está abierto en pantalla (pystray destruiría el que se ve).
 """
 from __future__ import annotations
 
+import ctypes
 import logging
 import math
+import queue
 import threading
 import time
+from ctypes import wintypes
 from enum import Enum
 from typing import Any, Callable
 
@@ -28,6 +33,26 @@ APP_NAME = "Spotify Coordinator"
 REFRESH_SECONDS = 15.0  # tooltip "quedan X min" y caducidad del DND sin otros eventos
 ICON_SIZE = 64
 MAX_TOOLTIP = 127       # límite de Windows (szTip)
+MENU_RETRY_SECONDS = 1.0  # si el menú estaba abierto, se reconstruye al poco de cerrarlo
+WM_APPLY = 0x0400 + 50  # WM_USER + 50 (pystray usa +10 y +11): "aplica lo pendiente"
+GUI_POPUPMENUMODE = 0x0010
+
+
+class _GUITHREADINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("flags", wintypes.DWORD),
+                ("hwndActive", wintypes.HWND), ("hwndFocus", wintypes.HWND),
+                ("hwndCapture", wintypes.HWND), ("hwndMenuOwner", wintypes.HWND),
+                ("hwndMoveSize", wintypes.HWND), ("hwndCaret", wintypes.HWND),
+                ("rcCaret", wintypes.RECT)]
+
+
+def menu_open() -> bool:
+    """¿Tiene el hilo actual un menú emergente abierto? (TrackPopupMenuEx en curso)."""
+    info = _GUITHREADINFO(cbSize=ctypes.sizeof(_GUITHREADINFO))
+    if not ctypes.windll.user32.GetGUIThreadInfo(threading.get_native_id(),
+                                                 ctypes.byref(info)):
+        return False
+    return bool(info.flags & GUI_POPUPMENUMODE)
 
 
 class TrayStatus(Enum):
@@ -142,11 +167,15 @@ class SystemTrayIcon:
         self._images = {s: make_icon(s) for s in TrayStatus}  # se generan una vez
         self._lock = threading.Lock()
         self._error: str | None = None
+        self._can_post = False  # True con pystray win32 (ver start())
         self._shown: tuple[TrayStatus, DoNotDisturbState | None] | None = None
         self._icon: Any = None
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
+        self._wake = threading.Event()  # adelanta el siguiente refresco (menú pendiente)
         self._refresher: threading.Thread | None = None
+        self._calls: queue.Queue[Callable[[Any], None]] = queue.Queue()  # para el hilo de pystray
+        self._menu_dirty = False  # no se pudo reconstruir (estaba abierto)
         dnd.add_listener(lambda state: self.refresh())
 
     # ---- ciclo de vida --------------------------------------------------
@@ -161,8 +190,13 @@ class SystemTrayIcon:
             log.exception("No se pudo crear el icono de la bandeja")
             self._icon = None
             return False
+        handlers = getattr(self._icon, "_message_handlers", None)
+        self._can_post = isinstance(handlers, dict)  # pystray win32 (no un icono falso)
+        if self._can_post:  # se atiende en el bucle de mensajes de su ventana
+            handlers[WM_APPLY] = lambda wparam, lparam: self._apply_pending()
         self._shown = (status, state)
         self._stop.clear()
+        self._wake.clear()
         self._thread = threading.Thread(target=self._run, name="tray", daemon=True)
         self._thread.start()
         self._refresher = threading.Thread(target=self._refresh_loop, name="tray-refresh",
@@ -173,6 +207,7 @@ class SystemTrayIcon:
     def stop(self) -> None:
         """Quita el icono de la bandeja y espera a sus hilos."""
         self._stop.set()
+        self._wake.set()
         icon, self._icon = self._icon, None
         if icon is not None:
             try:
@@ -190,13 +225,71 @@ class SystemTrayIcon:
 
     def _run(self) -> None:
         try:
-            self._icon.run()
+            if self._can_post:
+                self._icon.run(setup=self._on_ready)
+            else:
+                self._icon.run()
         except Exception:
             log.exception("El icono de la bandeja se cerró por un error")
 
     def _refresh_loop(self) -> None:
-        while not self._stop.wait(REFRESH_SECONDS):
-            self.refresh()
+        while not self._stop.is_set():
+            if self._wake.wait(REFRESH_SECONDS):  # menú pendiente (o parada): reintento pronto
+                self._wake.clear()
+                self._stop.wait(MENU_RETRY_SECONDS)
+            if not self._stop.is_set():
+                self.refresh()
+
+    # ---- hilo de pystray ------------------------------------------------
+    def _in_tray_thread(self, fn: Callable[[Any], None]) -> None:
+        """Ejecuta `fn(icon)` en el hilo de pystray.
+
+        Sin el backend win32 de pystray (icono falso en los tests) se llama directamente.
+        Si su ventana aún no existe, queda en cola hasta `_on_ready`.
+        """
+        icon = self._icon
+        if icon is None:
+            return
+        if not self._can_post or self._thread is threading.current_thread():
+            self._call(fn, icon)
+            return
+        self._calls.put(fn)
+        self._post(icon)
+
+    def _post(self, icon: Any) -> None:
+        hwnd = getattr(icon, "_hwnd", None)
+        if hwnd and not ctypes.windll.user32.PostMessageW(hwnd, WM_APPLY, 0, 0):
+            log.debug("La ventana de la bandeja ya no existe; se descarta la actualización")
+
+    def _on_ready(self, icon: Any) -> None:
+        """Setup de pystray (otro hilo, con la ventana ya creada): mostrar y aplicar la cola."""
+        icon.visible = True
+        self._post(icon)
+
+    def _apply_pending(self) -> None:
+        icon = self._icon
+        while True:
+            try:
+                fn = self._calls.get_nowait()
+            except queue.Empty:
+                return
+            if icon is not None:
+                self._call(fn, icon)
+
+    @staticmethod
+    def _call(fn: Callable[[Any], None], icon: Any) -> None:
+        try:
+            fn(icon)
+        except Exception:
+            log.exception("No se pudo actualizar el icono de la bandeja")
+
+    def _rebuild_menu(self, icon: Any) -> None:
+        if self._thread is threading.current_thread() and menu_open():
+            self._menu_dirty = True
+            self._wake.set()  # el hilo de refresco lo reintenta en MENU_RETRY_SECONDS
+            return
+        self._menu_dirty = False
+        icon.update_menu()
 
     # ---- estado ---------------------------------------------------------
     def set_error(self, message: str | None) -> None:
@@ -213,31 +306,31 @@ class SystemTrayIcon:
         """Actualiza icono, tooltip y menú; notifica si el estado cambió."""
         current = self._current()  # fuera del lock: is_active() puede avisar a listeners
         with self._lock:
-            icon, previous = self._icon, self._shown
-            if icon is None:
+            previous = self._shown
+            if self._icon is None:
                 return
             self._shown = current
             status, state = current
-            try:
-                if previous is None or previous[0] is not status:
-                    icon.icon = self._images[status]
-                icon.title = tooltip(state, self._error, self._clock())
-                icon.update_menu()
-                notice = transition_notice(previous, current, self._error) if previous else None
-                if notice and self.notifications:
-                    icon.notify(notice[1], notice[0])
-            except Exception:
-                log.exception("No se pudo actualizar el icono de la bandeja")
+            image = (self._images[status]
+                     if previous is None or previous[0] is not status else None)
+            title = tooltip(state, self._error, self._clock())
+            notice = transition_notice(previous, current, self._error) if previous else None
+            if not self.notifications:
+                notice = None
+
+        def apply(icon: Any) -> None:
+            if image is not None:
+                icon.icon = image
+            icon.title = title
+            self._rebuild_menu(icon)
+            if notice:
+                icon.notify(notice[1], notice[0])
+
+        self._in_tray_thread(apply)
 
     def show_notification(self, title: str, message: str) -> None:
-        if not self.notifications:
-            return
-        with self._lock:
-            if self._icon is not None:
-                try:
-                    self._icon.notify(message, title)
-                except Exception:
-                    log.exception("No se pudo mostrar la notificación")
+        if self.notifications:
+            self._in_tray_thread(lambda icon: icon.notify(message, title))
 
     # ---- menú -----------------------------------------------------------
     def build_menu(self) -> pystray.Menu:
@@ -276,10 +369,5 @@ class SystemTrayIcon:
         self._dnd.disable()
 
     def _show_status(self) -> None:
-        with self._lock:
-            icon = self._icon
-        if icon is not None:
-            try:
-                icon.notify(status_text(*self._status_args()), APP_NAME)
-            except Exception:
-                log.exception("No se pudo mostrar el estado")
+        text = status_text(*self._status_args())
+        self._in_tray_thread(lambda icon: icon.notify(text, APP_NAME))
