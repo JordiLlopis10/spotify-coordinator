@@ -399,6 +399,11 @@ The implementation uses Python with type hints throughout, maintaining consisten
     - Apply changes to running components (AnimationManager, StatisticsManager, etc.)
     - _Requirements: 8.3, 8.4_
   
+  - [ ] 14.4 Atajo de teclado global para abrir la configuración (pedido por el usuario, 28/10/2026)
+    - Atajo de todo el sistema (también con el foco en el navegador), registrado con RegisterHotKey
+    - Si el atajo ya está ocupado: avisar en el log y seguir sin él
+    - _Requirements: diseño, ConfigGUI «Support keyboard shortcut (Ctrl+,)»_
+
   - [ ]* 14.3 Write integration tests for configuration GUI
     - Test opening ConfigGUI from tray menu
     - Test applying configuration changes
