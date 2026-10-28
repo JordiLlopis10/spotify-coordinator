@@ -11,3 +11,5 @@ __pycache__/
 dnd_state.json
 events.json
 stats.db
+stats.db.corrupt
+*.tmp

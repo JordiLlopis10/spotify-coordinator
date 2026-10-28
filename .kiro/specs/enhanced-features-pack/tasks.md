@@ -109,45 +109,45 @@ The implementation uses Python with type hints throughout, maintaining consisten
     - Test frame generation at 60 FPS intervals
     - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5_
 
-- [ ] 5. Implement StatisticsManager component
-  - [ ] 5.1 Create EventType enum and Event dataclass
+- [x] 5. Implement StatisticsManager component
+  - [x] 5.1 Create EventType enum and Event dataclass
     - Create EventType enum with all event types: button_shown, button_accepted, button_dismissed, button_timeout, spotify_paused, spotify_resumed, video_started, video_paused, dnd_enabled, dnd_disabled
     - Create Event dataclass with timestamp, event_type, metadata fields
     - Implement to_json() and from_json() methods for JSON Lines format
     - _Requirements: 10.2, 10.3_
   
-  - [ ] 5.2 Implement StatisticsManager with event logging
+  - [x] 5.2 Implement StatisticsManager with event logging
     - Implement __init__ with events_file, db_file, enabled parameters
     - Implement log_event() method with thread-safe queue for async writes
     - Implement batch writing every 5 seconds for efficiency
     - Add enable() and disable() methods to control collection
     - _Requirements: 10.1, 10.2, 10.3, 10.4, 10.5, 10.6, 10.7, 11.1, 11.2, 11.3_
   
-  - [ ] 5.3 Implement SQLite database schema and aggregation
+  - [x] 5.3 Implement SQLite database schema and aggregation
     - Create daily_stats table with date, button_shows, accepts, dismissals, timeouts, total_active_seconds, video_app_usage columns
     - Create hourly_patterns table with hour, avg_shows, avg_accepts columns
     - Implement daily aggregation logic (runs as background task)
     - Implement cleanup of events older than retention_days
     - _Requirements: 12.1, 12.2, 12.3, 12.4, 12.5_
   
-  - [ ] 5.4 Implement statistics summary and export
+  - [x] 5.4 Implement statistics summary and export
     - Create StatsSummary dataclass with all metrics
     - Implement get_summary() method to query aggregated data
     - Implement export_csv() method for CSV export
     - Implement generate_html_dashboard() method with Chart.js visualizations
     - _Requirements: 13.1, 13.2, 13.3, 13.4, 13.5, 29.1, 29.2, 29.3, 29.4, 29.5, 29.6, 29.7_
   
-  - [ ]* 5.5 Write property test for statistics aggregation idempotence
+  - [x]* 5.5 Write property test for statistics aggregation idempotence
     - **Property 4: Statistics Aggregation Idempotence**
     - Aggregating the same events multiple times produces identical results
     - **Validates: Requirements 12.1, 12.4**
   
-  - [ ]* 5.6 Write property test for event log integrity
+  - [x]* 5.6 Write property test for event log integrity
     - **Property 5: Event Log Integrity**
     - For any sequence of events, JSON serialization and deserialization preserves all fields
     - **Validates: Requirements 10.1, 10.2, 10.3**
   
-  - [ ]* 5.7 Write unit tests for StatisticsManager
+  - [x]* 5.7 Write unit tests for StatisticsManager
     - Test event logging with various event types and metadata
     - Test batch writing and queue processing
     - Test aggregation calculations (accept rate, avg decision time, etc.)
