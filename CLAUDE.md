@@ -47,7 +47,11 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
 - `dnd_state.py` — modelo "No molestar": `DoNotDisturbMode`, `DoNotDisturbState` (`start()`,
   `is_expired()`, `to_dict/from_dict`). Usa `time.time()` (se persiste), no `monotonic`.
 - `dnd_manager.py` — `DoNotDisturbManager`: enable/disable/is_active (caduca de forma perezosa),
-  `on_video_stopped()` para SESSION. Persistencia en `dnd_state.json` (sin fichero = apagado).
+  `on_video_stopped()` para SESSION, `add_listener()` (se avisa sin el lock tomado).
+  Persistencia en `dnd_state.json` (sin fichero = apagado). Modos: session, 15/30/60 min,
+  `timed_custom` (minutos a elegir, 1-1440) y `until_time` ("HH:MM").
+  **Decisión (28/10/2026)**: SESSION termina cuando la sesión de vídeo *desaparece* (pestaña
+  cerrada), no al pausar; si no, se apagaría justo cuando aparece el botón.
 - `animation_manager.py` — `AnimationManager`: show/hide con fade/slide/fade_slide, ease-out,
   `after()` cada 16 ms, reloj inyectable. Cancelar deja la ventana en el estado final.
   Verificado con Tk real: `-alpha` convive con `-transparentcolor` y `geometry("+-100+50")` vale.

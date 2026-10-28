@@ -10,12 +10,13 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from dnd_state import (TIMED_DURATIONS, DoNotDisturbMode, DoNotDisturbState, next_occurrence,
-                       parse_hhmm)
+from dnd_state import (MAX_CUSTOM_MINUTES, MIN_CUSTOM_MINUTES, TIMED_DURATIONS, DoNotDisturbMode,
+                       DoNotDisturbState, check_minutes, next_occurrence, parse_hhmm)
 
 # 2001-2096: datetime.fromtimestamp en Windows no admite timestamps negativos
 timestamps = st.floats(min_value=1e9, max_value=4e9, allow_nan=False)
 timed_modes = st.sampled_from(sorted(TIMED_DURATIONS, key=lambda m: m.value))
+custom_minutes = st.integers(MIN_CUSTOM_MINUTES, MAX_CUSTOM_MINUTES)
 hhmm = st.builds(lambda h, m: f"{h:02d}:{m:02d}", st.integers(0, 23), st.integers(0, 59))
 
 
@@ -24,7 +25,10 @@ def states():
     session = st.builds(DoNotDisturbState.start, st.just(DoNotDisturbMode.SESSION), timestamps)
     until = st.builds(lambda now, t: DoNotDisturbState.start(DoNotDisturbMode.UNTIL_TIME, now, t),
                       timestamps, hhmm)
-    return timed | session | until
+    custom = st.builds(
+        lambda now, m: DoNotDisturbState.start(DoNotDisturbMode.TIMED_CUSTOM, now, minutes=m),
+        timestamps, custom_minutes)
+    return timed | session | until | custom
 
 
 # ---- Property 2: cálculos de tiempo ---------------------------------------
@@ -33,6 +37,21 @@ def test_timed_expiration_is_enabled_at_plus_duration(mode, now):
     state = DoNotDisturbState.start(mode, now)
     assert state.enabled_at == now
     assert state.expires_at == now + TIMED_DURATIONS[mode]
+
+
+@given(timestamps, custom_minutes)
+def test_custom_expiration_is_enabled_at_plus_minutes(now, minutes):
+    state = DoNotDisturbState.start(DoNotDisturbMode.TIMED_CUSTOM, now, minutes=minutes)
+    assert state.minutes == minutes
+    assert state.expires_at == now + minutes * 60
+
+
+@pytest.mark.parametrize("minutes", [None, 0, -5, MAX_CUSTOM_MINUTES + 1, 2.5, True, "10"])
+def test_custom_rejects_invalid_minutes(minutes):
+    with pytest.raises(ValueError):
+        check_minutes(minutes)
+    with pytest.raises(ValueError):
+        DoNotDisturbState.start(DoNotDisturbMode.TIMED_CUSTOM, 1e9, minutes=minutes)
 
 
 @given(timed_modes, timestamps)
@@ -99,6 +118,8 @@ def test_start_rejects_off_and_until_time_without_target():
     {"mode": "until_time", "enabled_at": 1e9, "expires_at": 1e9 + 60},
     {"mode": "until_time", "enabled_at": 1e9, "expires_at": 1e9 + 60, "target_time": "25:00"},
     {"mode": ["session"], "enabled_at": 1e9},
+    {"mode": "timed_custom", "enabled_at": 1e9, "expires_at": 1e9 + 60},
+    {"mode": "timed_custom", "enabled_at": 1e9, "expires_at": 1e9 + 60, "minutes": 0},
 ])
 def test_from_dict_rejects_invalid(data):
     with pytest.raises(ValueError):
@@ -213,7 +234,8 @@ def test_manager_keeps_working_when_file_cannot_be_written(tmp_path, caplog):
 def test_manager_file_is_plain_json(state_file):
     DoNotDisturbManager(state_file, now=T0).enable(DoNotDisturbMode.SESSION, T0)
     data = json.loads(state_file.read_text(encoding="utf-8"))
-    assert data == {"mode": "session", "enabled_at": T0, "expires_at": None, "target_time": None}
+    assert data == {"mode": "session", "enabled_at": T0, "expires_at": None, "target_time": None,
+                    "minutes": None}
     assert not state_file.with_name("dnd_state.json.tmp").exists()
 
 
@@ -241,3 +263,68 @@ def test_manager_concurrent_access(state_file):
     assert errors == []
     restored = DoNotDisturbManager(state_file, now=T0).get_state()
     assert restored == dnd.get_state()  # el fichero refleja el último estado en memoria
+
+
+def test_old_state_file_without_minutes_still_loads(state_file):
+    state_file.write_text(json.dumps({"mode": "timed_30", "enabled_at": T0,
+                                      "expires_at": T0 + 1800, "target_time": None}),
+                          encoding="utf-8")
+    assert DoNotDisturbManager(state_file, now=T0).is_active(T0 + 60)
+
+
+def test_manager_custom_duration(state_file):
+    dnd = DoNotDisturbManager(state_file, now=T0)
+    dnd.enable(DoNotDisturbMode.TIMED_CUSTOM, T0, minutes=45)
+    assert dnd.is_active(T0 + 45 * 60 - 1)
+    assert DoNotDisturbManager(state_file, now=T0).get_state().minutes == 45
+    assert not dnd.is_active(T0 + 45 * 60)
+
+
+def test_listeners_see_every_change_once(state_file):
+    dnd = DoNotDisturbManager(state_file, now=T0)
+    seen = []
+    dnd.add_listener(lambda state: seen.append(state and state.mode))
+    dnd.enable(DoNotDisturbMode.TIMED_15, T0)
+    dnd.disable()
+    dnd.disable()  # ya desactivado: sin aviso
+    dnd.enable(DoNotDisturbMode.SESSION, T0)
+    dnd.on_video_stopped()
+    dnd.enable(DoNotDisturbMode.TIMED_15, T0)
+    dnd.is_active(T0 + 15 * 60)  # caduca
+    dnd.is_active(T0 + 15 * 60)
+    with pytest.raises(ValueError):
+        dnd.enable(DoNotDisturbMode.TIMED_CUSTOM, T0)  # sin minutos: no cambia nada
+    M = DoNotDisturbMode
+    assert seen == [M.TIMED_15, None, M.SESSION, None, M.TIMED_15, None]
+
+
+def test_listener_errors_do_not_break_manager(state_file, caplog):
+    dnd = DoNotDisturbManager(state_file, now=T0)
+
+    def broken(state):
+        raise RuntimeError("boom")
+
+    dnd.add_listener(broken)
+    dnd.enable(DoNotDisturbMode.TIMED_15, T0)
+    assert dnd.is_active(T0)
+    assert any("listener" in r.getMessage() for r in caplog.records)
+
+
+def test_listener_runs_without_lock_held(state_file):
+    """Un listener que usa el gestor desde otro hilo no debe bloquearse."""
+    import threading
+
+    dnd = DoNotDisturbManager(state_file, now=T0)
+    results, blocked = [], []
+
+    def listener(state):
+        t = threading.Thread(target=lambda: results.append(dnd.is_active(T0)))
+        t.start()
+        t.join(timeout=2)
+        blocked.append(t.is_alive())  # (un assert aquí lo capturaría el propio gestor)
+
+    dnd.add_listener(listener)
+    dnd.enable(DoNotDisturbMode.SESSION, T0)
+    dnd.on_video_stopped()
+    assert blocked == [False, False], "el listener se llamó con el lock tomado"
+    assert results == [True, False]

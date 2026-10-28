@@ -19,6 +19,7 @@ class DoNotDisturbMode(Enum):
     TIMED_15 = "timed_15"
     TIMED_30 = "timed_30"
     TIMED_60 = "timed_60"
+    TIMED_CUSTOM = "timed_custom"  # duración elegida por el usuario (minutes)
     UNTIL_TIME = "until_time"  # hasta una hora del reloj ("HH:MM")
 
 
@@ -27,6 +28,9 @@ TIMED_DURATIONS: dict[DoNotDisturbMode, float] = {
     DoNotDisturbMode.TIMED_30: 30 * 60,
     DoNotDisturbMode.TIMED_60: 60 * 60,
 }
+
+MIN_CUSTOM_MINUTES = 1
+MAX_CUSTOM_MINUTES = 24 * 60
 
 _HHMM = re.compile(r"(\d{2}):(\d{2})")
 
@@ -37,6 +41,15 @@ def parse_hhmm(text: str) -> tuple[int, int]:
     if match is None or int(match[1]) > 23 or int(match[2]) > 59:
         raise ValueError(f"Hora inválida (se espera HH:MM): {text!r}")
     return int(match[1]), int(match[2])
+
+
+def check_minutes(minutes: object) -> int:
+    """Duración de TIMED_CUSTOM: entero entre MIN y MAX_CUSTOM_MINUTES; ValueError si no."""
+    if (isinstance(minutes, bool) or not isinstance(minutes, int)
+            or not MIN_CUSTOM_MINUTES <= minutes <= MAX_CUSTOM_MINUTES):
+        raise ValueError(f"Duración inválida (se esperan {MIN_CUSTOM_MINUTES}-"
+                         f"{MAX_CUSTOM_MINUTES} minutos): {minutes!r}")
+    return minutes
 
 
 def next_occurrence(target_time: str, now: float) -> float:
@@ -55,17 +68,24 @@ class DoNotDisturbState:
     enabled_at: float
     expires_at: float | None = None  # None en SESSION (y en OFF)
     target_time: str | None = None   # "HH:MM" solo en UNTIL_TIME
+    minutes: int | None = None       # solo en TIMED_CUSTOM
 
     @classmethod
-    def start(cls, mode: DoNotDisturbMode, now: float,
-              target_time: str | None = None) -> DoNotDisturbState:
-        """Estado recién activado en `now`, con su caducidad calculada."""
+    def start(cls, mode: DoNotDisturbMode, now: float, target_time: str | None = None,
+              minutes: int | None = None) -> DoNotDisturbState:
+        """Estado recién activado en `now`, con su caducidad calculada.
+
+        UNTIL_TIME necesita `target_time` ("HH:MM") y TIMED_CUSTOM, `minutes`.
+        """
         if mode is DoNotDisturbMode.OFF:
             raise ValueError("OFF no se activa; se desactiva el DND")
         if mode is DoNotDisturbMode.UNTIL_TIME:
             if target_time is None:
                 raise ValueError("UNTIL_TIME necesita target_time")
             return cls(mode, now, next_occurrence(target_time, now), target_time)
+        if mode is DoNotDisturbMode.TIMED_CUSTOM:
+            minutes = check_minutes(minutes)
+            return cls(mode, now, now + minutes * 60, minutes=minutes)
         if mode in TIMED_DURATIONS:
             return cls(mode, now, now + TIMED_DURATIONS[mode])
         return cls(mode, now)  # SESSION
@@ -79,6 +99,7 @@ class DoNotDisturbState:
             "enabled_at": self.enabled_at,
             "expires_at": self.expires_at,
             "target_time": self.target_time,
+            "minutes": self.minutes,
         }
 
     @classmethod
@@ -96,7 +117,12 @@ class DoNotDisturbState:
             parse_hhmm(target_time)
         if mode is DoNotDisturbMode.UNTIL_TIME and target_time is None:
             raise ValueError("UNTIL_TIME necesita target_time")
-        return cls(mode, enabled_at, expires_at, target_time)
+        minutes = data.get("minutes")  # no existe en ficheros anteriores
+        if mode is DoNotDisturbMode.TIMED_CUSTOM:
+            check_minutes(minutes)
+        else:
+            minutes = None
+        return cls(mode, enabled_at, expires_at, target_time, minutes)
 
 
 def _timestamp(value: Any, name: str) -> float:
