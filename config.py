@@ -1,14 +1,77 @@
-"""Carga y validación de config.json."""
+"""Carga y validación de config.json.
+
+Todo campo que falte o sea inválido toma su valor por defecto (con un aviso en el log),
+así un config.json antiguo sin las secciones nuevas sigue funcionando.
+"""
 from __future__ import annotations
 
 import json
 import logging
-from dataclasses import dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
+from typing import Any
 
 log = logging.getLogger("config")
 
 CONFIG_PATH = Path(__file__).with_name("config.json")
+
+ANIMATION_TYPES = ("none", "fade", "slide", "fade_slide")
+BUTTON_POSITIONS = ("bottom_left", "bottom_right", "top_left", "top_right")
+LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
+MIN_DURATION_MS = 100
+MAX_DURATION_MS = 2000
+
+
+@dataclass(frozen=True)
+class AnimationSettings:
+    type: str = "fade_slide"  # uno de ANIMATION_TYPES
+    duration_ms: int = 300
+    enabled: bool = True
+
+    @classmethod
+    def from_dict(cls, raw: Any) -> AnimationSettings:
+        where = "ui.animation."
+        values = _section(cls, raw, where)
+        if values is None:
+            return cls()
+        _check_choice(values, "type", where, ANIMATION_TYPES, str.lower)
+        _check_int(values, "duration_ms", where, MIN_DURATION_MS, MAX_DURATION_MS)
+        _check_bool(values, where, "enabled")
+        return cls(**values)
+
+
+@dataclass(frozen=True)
+class StatisticsSettings:
+    enabled: bool = True
+    retention_days: int = 90
+    auto_cleanup: bool = True
+
+    @classmethod
+    def from_dict(cls, raw: Any) -> StatisticsSettings:
+        where = "statistics."
+        values = _section(cls, raw, where)
+        if values is None:
+            return cls()
+        _check_int(values, "retention_days", where, 1)
+        _check_bool(values, where, "enabled", "auto_cleanup")
+        return cls(**values)
+
+
+@dataclass(frozen=True)
+class UISettings:
+    button_position: str = "bottom_left"  # uno de BUTTON_POSITIONS
+    animation: AnimationSettings = field(default_factory=AnimationSettings)
+
+    @classmethod
+    def from_dict(cls, raw: Any) -> UISettings:
+        where = "ui."
+        values = _section(cls, raw, where)
+        if values is None:
+            return cls()
+        _check_choice(values, "button_position", where, BUTTON_POSITIONS, str.lower)
+        if "animation" in values:
+            values["animation"] = AnimationSettings.from_dict(values["animation"])
+        return cls(**values)
 
 
 @dataclass(frozen=True)
@@ -20,6 +83,63 @@ class Config:
     video_apps: tuple[str, ...] = field(default=("chrome", "msedge", "firefox"))
     spotify_app: str = "spotify"
     button_text: str = "▶ Reanudar Spotify"
+    ui: UISettings = field(default_factory=UISettings)
+    statistics: StatisticsSettings = field(default_factory=StatisticsSettings)
+    system_tray: bool = True
+    show_notifications: bool = True
+    log_level: str = "INFO"  # uno de LOG_LEVELS
+
+    def to_dict(self) -> dict[str, Any]:
+        """Diccionario listo para json.dump (las tuplas pasan a listas)."""
+        data = asdict(self)
+        data["video_apps"] = list(self.video_apps)
+        return data
+
+    @classmethod
+    def from_dict(cls, raw: Any) -> Config:
+        values = _section(cls, raw, "")
+        if values is None:
+            return cls()
+
+        if "video_apps" in values:
+            apps = values["video_apps"]
+            if (not isinstance(apps, list) or not apps
+                    or not all(isinstance(a, str) and a.strip() for a in apps)):
+                log.error("video_apps debe ser una lista no vacía de textos; "
+                          "uso el valor por defecto")
+                del values["video_apps"]
+            else:
+                values["video_apps"] = tuple(a.strip().lower() for a in apps)
+        if "spotify_app" in values:
+            app = str(values["spotify_app"]).strip().lower()
+            if app:
+                values["spotify_app"] = app
+            else:
+                log.error("spotify_app no puede estar vacío; uso el valor por defecto")
+                del values["spotify_app"]
+        if "button_text" in values and not isinstance(values["button_text"], str):
+            _drop(values, "button_text", "", "un texto")
+
+        for key in ("wait_seconds", "debounce_seconds", "button_timeout_seconds", "poll_seconds"):
+            if key in values:
+                try:
+                    if isinstance(values[key], bool):
+                        raise TypeError
+                    number = float(values[key])
+                    if not 0 < number < float("inf"):
+                        raise ValueError
+                    values[key] = number
+                except (TypeError, ValueError, OverflowError):
+                    log.error("%s debe ser un número positivo; uso el valor por defecto", key)
+                    del values[key]
+
+        if "ui" in values:
+            values["ui"] = UISettings.from_dict(values["ui"])
+        if "statistics" in values:
+            values["statistics"] = StatisticsSettings.from_dict(values["statistics"])
+        _check_bool(values, "", "system_tray", "show_notifications")
+        _check_choice(values, "log_level", "", LOG_LEVELS, str.upper)
+        return cls(**values)
 
 
 def load_config(path: Path = CONFIG_PATH) -> Config:
@@ -32,30 +152,57 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
     except (OSError, json.JSONDecodeError) as exc:
         log.error("config.json ilegible (%s); uso valores por defecto", exc)
         return Config()
+    return Config.from_dict(raw)
 
-    known = {f.name for f in fields(Config)}
+
+# ---- validación ---------------------------------------------------------
+# `where` es el prefijo de la sección ("" en la raíz, "ui.animation." ...) para los mensajes.
+
+def _section(cls: type, raw: Any, where: str) -> dict[str, Any] | None:
+    """Campos conocidos de `raw`, o None si no es un objeto JSON."""
+    if not isinstance(raw, dict):
+        log.error("%s debe ser un objeto JSON; uso los valores por defecto",
+                  where.rstrip(".") or "config.json")
+        return None
+    known = {f.name for f in fields(cls)}
     for key in raw.keys() - known:
-        log.warning("Clave desconocida en config.json: %s", key)
-    values = {k: v for k, v in raw.items() if k in known}
+        log.warning("Clave desconocida en config.json: %s%s", where, key)
+    return {k: v for k, v in raw.items() if k in known}
 
-    if "video_apps" in values:
-        apps = values["video_apps"]
-        if not isinstance(apps, list) or not all(isinstance(a, str) for a in apps):
-            log.error("video_apps debe ser una lista de textos; uso el valor por defecto")
-            del values["video_apps"]
-        else:
-            values["video_apps"] = tuple(a.lower() for a in apps)
-    if "spotify_app" in values:
-        values["spotify_app"] = str(values["spotify_app"]).lower()
 
-    for key in ("wait_seconds", "debounce_seconds", "button_timeout_seconds", "poll_seconds"):
-        if key in values:
-            try:
-                number = float(values[key])
-                if number <= 0:
-                    raise ValueError
-                values[key] = number
-            except (TypeError, ValueError):
-                log.error("%s debe ser un número positivo; uso el valor por defecto", key)
-                del values[key]
-    return Config(**values)
+def _drop(values: dict[str, Any], key: str, where: str, expected: str) -> None:
+    log.error("%s%s debe ser %s; uso el valor por defecto", where, key, expected)
+    del values[key]
+
+
+def _check_bool(values: dict[str, Any], where: str, *keys: str) -> None:
+    for key in keys:
+        if key in values and not isinstance(values[key], bool):
+            _drop(values, key, where, "true o false")
+
+
+def _check_choice(values: dict[str, Any], key: str, where: str,
+                  options: tuple[str, ...], normalize) -> None:
+    if key not in values:
+        return
+    value = values[key]
+    if isinstance(value, str) and normalize(value.strip()) in options:
+        values[key] = normalize(value.strip())
+    else:
+        _drop(values, key, where, "uno de: " + ", ".join(options))
+
+
+def _check_int(values: dict[str, Any], key: str, where: str,
+               lo: int, hi: int | None = None) -> None:
+    """Acepta enteros (también 300.0); los guarda como int."""
+    if key not in values:
+        return
+    value = values[key]
+    integral = (isinstance(value, int) and not isinstance(value, bool)) or (
+        isinstance(value, float) and value.is_integer())
+    ok = integral and value >= lo and (hi is None or value <= hi)
+    if ok:
+        values[key] = int(value)
+    else:
+        _drop(values, key, where,
+              f"un entero entre {lo} y {hi}" if hi is not None else f"un entero >= {lo}")

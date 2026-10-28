@@ -42,6 +42,8 @@ def acquire_single_instance():
 
 async def amain() -> None:
     cfg = load_config()
+    if "--debug" not in sys.argv:  # --debug manda sobre log_level de config.json
+        logging.getLogger().setLevel(cfg.log_level)
     log = logging.getLogger("main")
     loop = asyncio.get_running_loop()
 

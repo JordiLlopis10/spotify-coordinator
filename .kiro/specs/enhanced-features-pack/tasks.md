@@ -8,33 +8,33 @@ The implementation uses Python with type hints throughout, maintaining consisten
 
 ## Tasks
 
-- [ ] 1. Set up enhanced project structure and dependencies
+- [x] 1. Set up enhanced project structure and dependencies
   - Create new Python modules for each major component
   - Add required dependencies to requirements.txt: pystray, pillow, hypothesis, pytest-mock
   - Create directory structure for test files
   - Set up logging configuration for new components
   - _Requirements: 25.3, 25.4_
 
-- [ ] 2. Implement core data models and configuration schema
-  - [ ] 2.1 Extend Config dataclass with new fields
+- [x] 2. Implement core data models and configuration schema
+  - [x] 2.1 Extend Config dataclass with new fields
     - Add AnimationSettings, StatisticsSettings, UISettings dataclasses
     - Add ui, statistics, system_tray, show_notifications, log_level fields to Config
     - Implement default values using field(default_factory=...)
     - Add to_dict() and from_dict() methods for JSON serialization
     - _Requirements: 26.1, 26.2, 26.3, 26.4, 26.5, 26.6_
   
-  - [ ]* 2.2 Write property test for configuration round-trip
+  - [x]* 2.2 Write property test for configuration round-trip
     - **Property 1: Configuration Round-Trip**
     - For any valid Config object, serializing to JSON and deserializing produces equivalent Config
     - **Validates: Requirements 26.1, 26.2, 26.3, 26.4, 26.5, 26.6**
   
-  - [ ] 2.3 Implement DoNotDisturbState dataclass
+  - [x] 2.3 Implement DoNotDisturbState dataclass
     - Create DoNotDisturbMode enum with OFF, SESSION, TIMED_15, TIMED_30, TIMED_60, UNTIL_TIME
     - Create DoNotDisturbState dataclass with mode, enabled_at, expires_at, target_time fields
     - Implement to_dict() and from_dict() methods
     - _Requirements: 3.1, 3.2, 3.3_
   
-  - [ ]* 2.4 Write property test for DND time calculations
+  - [x]* 2.4 Write property test for DND time calculations
     - **Property 2: DND Time Calculations**
     - For any valid duration, expiration time is always enabled_at + duration
     - **Validates: Requirements 3.4, 3.5**

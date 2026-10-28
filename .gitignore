@@ -5,3 +5,9 @@ __pycache__/
 
 # copias de seguridad locales
 *.bak
+.hypothesis/
+
+# estado y datos de ejecución
+dnd_state.json
+events.json
+stats.db

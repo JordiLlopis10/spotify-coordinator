@@ -40,17 +40,26 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
   Callbacks: `on_click`, `on_close`, `on_interaction`.
 - `main.py` — asyncio: cablea todo; tick de 0.25 s al controlador; logging (a fichero
   `spotify_coordinator.log` si no hay consola, es decir con `pythonw`); mutex de instancia única.
-- `config.py` / `config.json` — configuración; si falta o es inválida se usan los valores por defecto.
+- `config.py` / `config.json` — configuración `frozen` con secciones `ui` (posición, `animation`),
+  `statistics`, más `system_tray`, `show_notifications`, `log_level`. `Config.from_dict()` valida
+  campo a campo: lo que falte o sea inválido toma el valor por defecto (config antiguo sigue valiendo).
+  `to_dict()` para escribir JSON. `log_level` se aplica en `main.py` salvo con `--debug`.
+- `dnd_state.py` — modelo "No molestar": `DoNotDisturbMode`, `DoNotDisturbState` (`start()`,
+  `is_expired()`, `to_dict/from_dict`). Usa `time.time()` (se persiste), no `monotonic`.
+- Pendientes (solo esqueleto): `dnd_manager.py`, `animation_manager.py`, `statistics_manager.py`,
+  `system_tray.py`, `config_gui.py` — plan en `.kiro/specs/enhanced-features-pack/tasks.md`.
 - `install_startup.py` — acceso directo en Startup (`--remove` para quitarlo).
 - `run.bat` (con consola, acepta `--debug`) / `run_silent.bat` (pythonw).
-- `tests/test_controller.py` — 15 tests pytest de la lógica.
+- `tests/` — `test_controller.py` (lógica), `test_ui_improvements.py` (render), `test_config.py` y
+  `test_dnd_manager.py` (con hypothesis). `pytest.ini` limita a `tests/`: `test_button_visual.py`
+  de la raíz es una prueba manual que abre el botón real (si pytest la recoge, Tk revienta al salir).
 
 Flujo: eventos WinRT (otros hilos) → `call_soon_threadsafe` → `MediaWatcher.refresh()` →
 `Controller.update(snapshot, now)` → `Actions` (ui.show/hide, pause/play Spotify).
 
 ## Comandos
 ```powershell
-.\.venv\Scripts\python -m pytest -q          # tests (deben pasar los 15)
+.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 63 a 28/10/2026)
 .\run.bat --debug                            # ejecutar con logs detallados
 .\run_silent.bat                             # ejecutar sin consola
 .\.venv\Scripts\python install_startup.py    # arrancar con Windows (--remove para quitar)
