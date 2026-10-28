@@ -14,11 +14,18 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
 - No hay sesión de Spotify, o Spotify ya suena → no se muestra el botón.
 - Al arrancar con vídeo y Spotify sonando a la vez → se pausa Spotify.
 - Sin sesión de vídeo → aviso en consola/log con instrucciones.
-- **No molestar** (clic derecho en el botón; en la fase 5 también desde la bandeja): el botón no se
+- **No molestar** (clic derecho en el botón, menú de la bandeja o atajo opcional): el botón no se
   ofrece mientras dure; si se activa con el botón visible, se cierra; si caduca durante la misma
   pausa, el botón aparece. La pausa automática de Spotify al reproducir vídeo sigue funcionando.
 - El botón aparece/desaparece animado y en la esquina de `ui.button_position` (config.json).
 - Se registran estadísticas de uso en `events.json`/`stats.db` (si `statistics.enabled`).
+- Icono en la bandeja (verde/amarillo/rojo) con menú: estado, reanudar, No molestar, configuración,
+  estadísticas (resumen), dashboard (`estadisticas.html` en el navegador), salir.
+- Atajos globales: **Ctrl+Alt+S** abre la configuración (`hotkeys.config`); `hotkeys.dnd` (vacío
+  por defecto) activa/desactiva No molestar con el modo `hotkeys.dnd_mode`. Si otro programa ya
+  usa el atajo, se avisa (log + notificación) y se sigue sin él.
+- Recarga en caliente: Guardar/Aplicar en la ventana, o editar `config.json` a mano (se mira cada
+  2 s; un JSON a medio editar se ignora y se mantiene la configuración actual).
 
 ## Mejoras Visuales Recientes (Diciembre 2024)
 ### Rendering Mejorado del Botón
@@ -53,6 +60,9 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
   fallo que ya existía antes).
 - `main.py` — asyncio: cablea todo; tick de 0.25 s al controlador; logging (a fichero
   `spotify_coordinator.log` si no hay consola, es decir con `pythonw`); mutex de instancia única.
+  `reconfigure()` aplica una Config nueva a todos los componentes. Lo que llega de otros hilos
+  (bandeja, atajos) pasa al hilo de Tk con `ui.call()` o al de asyncio con `call_soon_threadsafe`.
+  "Salir" de la bandeja → `stopping` → `finally` para atajos, bandeja, watcher, Tk y estadísticas.
 - `config.py` / `config.json` — configuración `frozen` con secciones `ui` (posición, `animation`),
   `statistics`, más `system_tray`, `show_notifications`, `log_level`. `Config.from_dict()` valida
   campo a campo: lo que falte o sea inválido toma el valor por defecto (config antiguo sigue valiendo).
@@ -79,10 +89,10 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
 - `config_gui.py` — `ConfigGUI` (Toplevel ttk, 6 pestañas, validación en vivo, vista previa de la
   animación con la píldora real). `form_from_config`/`config_from_form` son puras. Guardar =
   escribe + `on_apply` + cierra; Aplicar = igual sin cerrar. `python config_gui.py` la abre sola.
+- `hotkeys.py` — `HotkeyManager` (RegisterHotKey en un hilo con su bucle de mensajes);
+  `normalize_hotkey("Alt+Ctrl+S")` → `"ctrl+alt+s"`, `format_hotkey()` para mostrarlo.
 - `dnd_dialogs.py` — diálogos de "Otra duración…" (minutos) y "Hasta las…" (acepta 18:30, 9.05, 18h).
-- Cableado en `main.py` (fase 4): DND + estadísticas + animación/posición + menú del botón.
-  Pendiente (fase 5): bandeja, ventana de configuración, recarga en caliente, atajo de teclado.
-  Plan en `.kiro/specs/enhanced-features-pack/tasks.md`.
+- Plan y estado por tareas en `.kiro/specs/enhanced-features-pack/tasks.md` (fases 1-5 hechas).
 - Relojes: `Controller` usa `time.monotonic()`; DND y estadísticas usan `time.time()` (se persisten).
 - `install_startup.py` — acceso directo en Startup (`--remove` para quitarlo).
 - `run.bat` (con consola, acepta `--debug`) / `run_silent.bat` (pythonw).
@@ -90,7 +100,8 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
   `test_config.py`, `test_dnd_manager.py`, `test_animation_manager.py` (ventana y reloj falsos),
   `test_statistics_manager.py`, `test_system_tray.py`, `test_config_gui.py` (Tk real en el hilo
   principal), `test_integration.py` (controlador + DND + estadísticas reales, sin Tk ni winrt).
-  `strategies.py` = estrategias compartidas. `pytest.ini` limita a `tests/`: `test_button_visual.py`
+  `test_hotkeys.py` (registra atajos reales poco usados, Ctrl+Alt+Shift+F24, y los pulsa con
+  keybd_event). `strategies.py` = estrategias compartidas. `pytest.ini` limita a `tests/`: `test_button_visual.py`
   de la raíz es una prueba manual que abre el botón real (si pytest la recoge, Tk revienta al salir).
 
 Flujo: eventos WinRT (otros hilos) → `call_soon_threadsafe` → `MediaWatcher.refresh()` →
@@ -98,13 +109,14 @@ Flujo: eventos WinRT (otros hilos) → `call_soon_threadsafe` → `MediaWatcher.
 
 ## Comandos
 ```powershell
-.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 253 a 28/10/2026)
+.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 289 a 28/10/2026)
 .\run.bat --debug                            # ejecutar con logs detallados
 .\run_silent.bat                             # ejecutar sin consola
 .\.venv\Scripts\python install_startup.py    # arrancar con Windows (--remove para quitar)
 ```
 Entorno: Python 3.12 (instalado con winget, nivel usuario) y `.venv` en esta carpeta.
-Si hay que parar la copia en marcha: `Get-Process pythonw | Stop-Process` (o `python` si se lanzó con consola).
+Para parar la copia en marcha: bandeja → Salir. Si no hay bandeja: `Get-Process pythonw | Stop-Process`
+(o `python` si se lanzó con consola).
 
 ## Decisiones y trampas
 - Estado de Spotify/vídeo = solo `Playing` cuenta como sonando; Paused/Stopped/Closed/sin sesión = no suena.

@@ -13,3 +13,4 @@ events.json
 stats.db
 stats.db.corrupt
 *.tmp
+estadisticas.html

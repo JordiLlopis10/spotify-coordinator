@@ -7,8 +7,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from hypothesis import strategies as st
 
-from config import (ANIMATION_TYPES, BUTTON_POSITIONS, LOG_LEVELS, MAX_DURATION_MS,
-                    MIN_DURATION_MS, AnimationSettings, Config, StatisticsSettings, UISettings)
+from config import (ANIMATION_TYPES, BUTTON_POSITIONS, HOTKEY_DND_MODES, LOG_LEVELS,
+                    MAX_DURATION_MS, MIN_DURATION_MS, AnimationSettings, Config, HotkeySettings,
+                    StatisticsSettings, UISettings)
 
 positive = st.floats(min_value=1e-3, max_value=1e6, allow_nan=False, allow_infinity=False)
 app_id = st.text(alphabet=string.ascii_lowercase + string.digits + "._-!", min_size=1,
@@ -18,6 +19,12 @@ animations = st.builds(AnimationSettings,
                        type=st.sampled_from(ANIMATION_TYPES),
                        duration_ms=st.integers(MIN_DURATION_MS, MAX_DURATION_MS),
                        enabled=st.booleans())
+
+hotkey_texts = st.sampled_from(["", "ctrl+alt+s", "ctrl+shift+f9", "alt+win+d", "ctrl+alt+,",
+                                "ctrl+alt+shift+pageup"])
+hotkey_settings = st.builds(HotkeySettings, config=hotkey_texts, dnd=hotkey_texts,
+                            dnd_mode=st.sampled_from(HOTKEY_DND_MODES)).filter(
+    lambda h: not h.dnd or h.dnd != h.config)
 
 # Cualquier Config válida
 configs = st.builds(
@@ -36,4 +43,5 @@ configs = st.builds(
     system_tray=st.booleans(),
     show_notifications=st.booleans(),
     log_level=st.sampled_from(LOG_LEVELS),
+    hotkeys=hotkey_settings,
 )

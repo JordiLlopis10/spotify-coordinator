@@ -11,6 +11,7 @@ from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
+from hotkeys import normalize_hotkey
 from storage import atomic_write_text
 
 log = logging.getLogger("config")
@@ -20,6 +21,7 @@ CONFIG_PATH = Path(__file__).with_name("config.json")
 ANIMATION_TYPES = ("none", "fade", "slide", "fade_slide")
 BUTTON_POSITIONS = ("bottom_left", "bottom_right", "top_left", "top_right")
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
+HOTKEY_DND_MODES = ("session", "timed_15", "timed_30", "timed_60")  # valores de DoNotDisturbMode
 MIN_DURATION_MS = 100
 MAX_DURATION_MS = 2000
 
@@ -77,6 +79,33 @@ class UISettings:
 
 
 @dataclass(frozen=True)
+class HotkeySettings:
+    """Atajos globales ("ctrl+alt+s"; "" = sin atajo)."""
+    config: str = "ctrl+alt+s"   # abrir la configuración
+    dnd: str = ""                # activar/desactivar No molestar
+    dnd_mode: str = "session"    # modo que activa ese atajo (uno de HOTKEY_DND_MODES)
+
+    @classmethod
+    def from_dict(cls, raw: Any) -> HotkeySettings:
+        where = "hotkeys."
+        values = _section(cls, raw, where)
+        if values is None:
+            return cls()
+        for key in ("config", "dnd"):
+            if key in values:
+                try:
+                    if not isinstance(values[key], str):
+                        raise ValueError
+                    values[key] = normalize_hotkey(values[key])
+                except ValueError:
+                    _drop(values, key, where, 'un atajo como "ctrl+alt+s" o ""')
+        if values.get("dnd") and values.get("dnd") == values.get("config", cls.config):
+            _drop(values, "dnd", where, "distinto del atajo de configuración")
+        _check_choice(values, "dnd_mode", where, HOTKEY_DND_MODES, str.lower)
+        return cls(**values)
+
+
+@dataclass(frozen=True)
 class Config:
     wait_seconds: float = 5.0
     debounce_seconds: float = 1.0
@@ -90,6 +119,7 @@ class Config:
     system_tray: bool = True
     show_notifications: bool = True
     log_level: str = "INFO"  # uno de LOG_LEVELS
+    hotkeys: HotkeySettings = field(default_factory=HotkeySettings)
 
     def to_dict(self) -> dict[str, Any]:
         """Diccionario listo para json.dump (las tuplas pasan a listas)."""
@@ -139,9 +169,27 @@ class Config:
             values["ui"] = UISettings.from_dict(values["ui"])
         if "statistics" in values:
             values["statistics"] = StatisticsSettings.from_dict(values["statistics"])
+        if "hotkeys" in values:
+            values["hotkeys"] = HotkeySettings.from_dict(values["hotkeys"])
         _check_bool(values, "", "system_tray", "show_notifications")
         _check_choice(values, "log_level", "", LOG_LEVELS, str.upper)
         return cls(**values)
+
+
+def read_config(path: Path = CONFIG_PATH) -> Config | None:
+    """Como load_config, pero None si el fichero falta o no es JSON legible.
+
+    Para la recarga en caliente: un config.json a medio editar no debe devolver la
+    aplicación a los valores por defecto.
+    """
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, json.JSONDecodeError) as exc:
+        log.error("%s ilegible (%s)", path.name, exc)
+        return None
+    return Config.from_dict(raw)
 
 
 def load_config(path: Path = CONFIG_PATH) -> Config:
@@ -149,12 +197,11 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
     if not path.exists():
         log.warning("No existe %s; uso valores por defecto", path.name)
         return Config()
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        log.error("config.json ilegible (%s); uso valores por defecto", exc)
+    cfg = read_config(path)
+    if cfg is None:
+        log.error("config.json ilegible; uso valores por defecto")
         return Config()
-    return Config.from_dict(raw)
+    return cfg
 
 
 def save_config(cfg: Config, path: Path = CONFIG_PATH) -> None:

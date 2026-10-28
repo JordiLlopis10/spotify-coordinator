@@ -31,10 +31,14 @@ class MediaWatcher:
     """Observa las sesiones multimedia y emite un Snapshot en cada cambio."""
 
     def __init__(self, cfg: Config, loop: asyncio.AbstractEventLoop,
-                 on_snapshot: Callable[[Snapshot], None]) -> None:
+                 on_snapshot: Callable[[Snapshot], None],
+                 on_error: Callable[[str | None], None] = lambda message: None) -> None:
+        """`on_error(mensaje)` si no se pueden leer las sesiones; `on_error(None)` al recuperarse."""
         self._cfg = cfg
         self._loop = loop
         self._on_snapshot = on_snapshot
+        self._on_error = on_error
+        self._failing = False
         self._manager: Manager | None = None
         self._tokens: dict[str, tuple[Session, object]] = {}  # app id -> (sesión, token)
         self._known_ids: set[str] = set()
@@ -130,7 +134,13 @@ class MediaWatcher:
             snap = Snapshot(_state(video), _state(spotify), self._app_name(video))
         except OSError as exc:
             log.warning("Error leyendo sesiones multimedia: %s", exc)
+            if not self._failing:
+                self._failing = True
+                self._on_error("No se pueden leer las sesiones multimedia")
             return
+        if self._failing:
+            self._failing = False
+            self._on_error(None)
         if video is None and not self._warned_no_video:
             self._warned_no_video = True
             log.warning(

@@ -120,17 +120,20 @@ class ButtonUI:
     def hide(self) -> None:
         self._cmds.put(("hide", None))
 
-    def stop(self) -> None:
+    def stop(self, timeout: float = 3.0) -> None:
+        """Cierra el botón (y las ventanas hijas) y espera a que termine el hilo de Tk."""
         self._cmds.put(("quit", None))
+        if self._thread.is_alive() and self._thread is not threading.current_thread():
+            self._thread.join(timeout)
 
     def call(self, fn: Callable[[tk.Tk], None]) -> None:
         """Ejecuta `fn(root)` en el hilo de Tk (diálogos, ventana de configuración...)."""
         self._cmds.put(("call", fn))
 
-    def configure(self, *, position: str | None = None,
+    def configure(self, *, text: str | None = None, position: str | None = None,
                   animation: AnimationSettings | None = None) -> None:
-        """Cambia posición/animación en caliente; se aplica a la siguiente aparición."""
-        self._cmds.put(("config", (position, animation)))
+        """Cambia texto/posición/animación en caliente; se aplica a la siguiente aparición."""
+        self._cmds.put(("config", (text, position, animation)))
 
     # ---- hilo de Tk -----------------------------------------------------
     def _run(self) -> None:
@@ -249,7 +252,9 @@ class ButtonUI:
                         if root.winfo_viewable():
                             anim.animate_hide(root, root.withdraw, offset())
                     elif cmd == "config":
-                        position, animation = arg
+                        text, position, animation = arg
+                        if text is not None:
+                            self._text = text.lstrip("▶ ").strip() or text
                         if position is not None:
                             self._position = position
                         if animation is not None:

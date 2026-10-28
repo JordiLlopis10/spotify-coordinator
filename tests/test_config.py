@@ -10,7 +10,10 @@ from hypothesis import given
 from hypothesis import strategies as st
 from strategies import configs
 
-from config import (ANIMATION_TYPES, BUTTON_POSITIONS, LOG_LEVELS, MAX_DURATION_MS,
+from hotkeys import normalize_hotkey
+
+from config import (ANIMATION_TYPES, BUTTON_POSITIONS, HOTKEY_DND_MODES, LOG_LEVELS,
+                    MAX_DURATION_MS, HotkeySettings, read_config,
                     MIN_DURATION_MS, AnimationSettings, Config, StatisticsSettings, UISettings,
                     load_config)
 
@@ -32,6 +35,7 @@ def section(cls, extra=st.nothing()):
 
 
 raw_configs = section(Config, section(UISettings, section(AnimationSettings))
+                      | section(HotkeySettings)
                       | section(StatisticsSettings))
 
 
@@ -52,6 +56,10 @@ def assert_valid(cfg: Config) -> None:
                  cfg.system_tray, cfg.show_notifications):
         assert type(flag) is bool
     assert cfg.log_level in LOG_LEVELS
+    for combo in (cfg.hotkeys.config, cfg.hotkeys.dnd):
+        assert combo == "" or normalize_hotkey(combo) == combo
+    assert not cfg.hotkeys.dnd or cfg.hotkeys.dnd != cfg.hotkeys.config
+    assert cfg.hotkeys.dnd_mode in HOTKEY_DND_MODES
 
 
 # ---- Property 1: round-trip ----------------------------------------------
@@ -179,3 +187,33 @@ def test_save_config_round_trip(tmp_path):
     save_config(cfg, path)
     assert load_config(path) == cfg
     assert "▶" in path.read_text(encoding="utf-8")  # ensure_ascii=False: legible a mano
+
+
+def test_hotkeys_section():
+    cfg = Config.from_dict({"hotkeys": {"config": "Alt + Ctrl + K", "dnd": "ctrl+alt+d",
+                                        "dnd_mode": "TIMED_30"}})
+    assert cfg.hotkeys == HotkeySettings("ctrl+alt+k", "ctrl+alt+d", "timed_30")
+    assert Config().hotkeys == HotkeySettings("ctrl+alt+s", "", "session")
+
+
+def test_invalid_hotkeys_fall_back(caplog):
+    cfg = Config.from_dict({"hotkeys": {"config": "s", "dnd": 5, "dnd_mode": "timed_custom"}})
+    assert cfg.hotkeys == HotkeySettings()
+    assert len([r for r in caplog.records if r.levelname == "ERROR"]) == 3
+
+
+def test_dnd_hotkey_cannot_repeat_config_hotkey():
+    cfg = Config.from_dict({"hotkeys": {"dnd": "ctrl+alt+s"}})  # el de config por defecto
+    assert cfg.hotkeys.dnd == ""
+    cfg = Config.from_dict({"hotkeys": {"config": "", "dnd": "ctrl+alt+s"}})
+    assert cfg.hotkeys == HotkeySettings("", "ctrl+alt+s", "session")
+
+
+def test_read_config_distinguishes_broken_file(tmp_path):
+    path = tmp_path / "config.json"
+    assert read_config(path) is None
+    path.write_text("{ a medio editar", encoding="utf-8")
+    assert read_config(path) is None
+    assert load_config(path) == Config()
+    path.write_text('{"wait_seconds": 3}', encoding="utf-8")
+    assert read_config(path).wait_seconds == 3.0

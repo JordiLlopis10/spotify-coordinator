@@ -43,6 +43,8 @@ def form(**changes):
     ("animation_duration_ms", "300.5"), ("retention_days", "0"), ("retention_days", "x"),
     ("button_position", "middle"), ("animation_type", "spin"), ("log_level", "TRACE"),
     ("video_apps", []), ("video_apps", ["  "]), ("spotify_app", " "), ("button_text", "  "),
+    ("hotkey_config", "s"), ("hotkey_dnd", "ctrl+alt+s"), ("hotkey_dnd", "ctrl+alt+ñ"),
+    ("hotkey_dnd_mode", "timed_custom"),
 ])
 def test_invalid_field_is_reported(key, value):
     cfg, errors = config_from_form(form(**{key: value}))
@@ -318,3 +320,13 @@ def test_saved_file_is_readable_json(env):
     assert gui.save_and_apply()
     data = json.loads(path.read_text(encoding="utf-8"))
     assert data["ui"]["animation"]["type"] == "fade_slide"
+
+
+def test_hotkeys_are_normalized():
+    cfg, errors = config_from_form(form(hotkey_config=" Alt+Ctrl+K ", hotkey_dnd="ctrl+shift+d",
+                                        hotkey_dnd_mode="timed_30"))
+    assert errors == {}
+    assert (cfg.hotkeys.config, cfg.hotkeys.dnd, cfg.hotkeys.dnd_mode) == \
+        ("ctrl+alt+k", "ctrl+shift+d", "timed_30")
+    cfg, _ = config_from_form(form(hotkey_config="", hotkey_dnd=""))
+    assert (cfg.hotkeys.config, cfg.hotkeys.dnd) == ("", "")

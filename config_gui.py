@@ -22,9 +22,10 @@ from PIL import ImageTk
 
 import ui
 from animation_manager import AnimationManager, corner_position, slide_offset
-from config import (ANIMATION_TYPES, BUTTON_POSITIONS, CONFIG_PATH, LOG_LEVELS, MAX_DURATION_MS,
-                    MIN_DURATION_MS, AnimationSettings, Config, StatisticsSettings, UISettings,
-                    load_config, save_config)
+from config import (ANIMATION_TYPES, BUTTON_POSITIONS, CONFIG_PATH, HOTKEY_DND_MODES, LOG_LEVELS,
+                    MAX_DURATION_MS, MIN_DURATION_MS, AnimationSettings, Config, HotkeySettings,
+                    StatisticsSettings, UISettings, load_config, save_config)
+from hotkeys import normalize_hotkey
 from statistics_manager import StatisticsManager, format_summary
 
 log = logging.getLogger("config_gui")
@@ -47,6 +48,12 @@ ANIMATION_LABELS = {
     "slide": "Deslizar",
     "fade_slide": "Fundido + deslizar",
 }
+DND_MODE_LABELS = {
+    "session": "Hasta que termine el vídeo",
+    "timed_15": "15 minutos",
+    "timed_30": "30 minutos",
+    "timed_60": "1 hora",
+}
 SECONDS_FIELDS = {
     "wait_seconds": "Espera tras pausar el vídeo (s)",
     "debounce_seconds": "Filtro de parpadeos (s)",
@@ -68,6 +75,9 @@ LABELS = {
     "statistics_enabled": "Recoger estadísticas de uso",
     "retention_days": "Conservar eventos (días)",
     "auto_cleanup": "Borrar automáticamente los eventos antiguos",
+    "hotkey_config": "Atajo: abrir esta ventana",
+    "hotkey_dnd": "Atajo: No molestar (activar/desactivar)",
+    "hotkey_dnd_mode": "Al activarlo con el atajo",
 }
 BOOL_FIELDS = ("animation_enabled", "system_tray", "show_notifications", "statistics_enabled",
                "auto_cleanup")
@@ -97,6 +107,9 @@ def form_from_config(cfg: Config) -> dict[str, Any]:
         "statistics_enabled": cfg.statistics.enabled,
         "retention_days": str(cfg.statistics.retention_days),
         "auto_cleanup": cfg.statistics.auto_cleanup,
+        "hotkey_config": cfg.hotkeys.config,
+        "hotkey_dnd": cfg.hotkeys.dnd,
+        "hotkey_dnd_mode": cfg.hotkeys.dnd_mode,
     }
 
 
@@ -148,6 +161,18 @@ def config_from_form(form: dict[str, Any]) -> tuple[Config | None, dict[str, str
     position = choice("button_position", BUTTON_POSITIONS)
     level = choice("log_level", LOG_LEVELS)
     retention = integer("retention_days", 1)
+
+    def hotkey(key: str) -> str | None:
+        try:
+            return normalize_hotkey(str(form[key]))
+        except ValueError:
+            errors[key] = "Ejemplo: ctrl+alt+s (vacío = sin atajo)"
+            return None
+
+    hotkey_config, hotkey_dnd = hotkey("hotkey_config"), hotkey("hotkey_dnd")
+    if hotkey_dnd and hotkey_dnd == hotkey_config:
+        errors["hotkey_dnd"] = "Ya es el atajo de esta ventana"
+    dnd_mode = choice("hotkey_dnd_mode", HOTKEY_DND_MODES)
     if errors:
         return None, errors
     return Config(
@@ -162,6 +187,7 @@ def config_from_form(form: dict[str, Any]) -> tuple[Config | None, dict[str, str
         system_tray=bool(form["system_tray"]),
         show_notifications=bool(form["show_notifications"]),
         log_level=level,
+        hotkeys=HotkeySettings(hotkey_config, hotkey_dnd, dnd_mode),
     ), {}
 
 
@@ -341,7 +367,8 @@ class ConfigGUI:
         self._vars: dict[str, tk.Variable] = {
             key: tk.BooleanVar(win) if key in BOOL_FIELDS else tk.StringVar(win)
             for key in LABELS if key != "video_apps"}
-        self._display = {"animation_type": ANIMATION_LABELS, "button_position": POSITION_LABELS}
+        self._display = {"animation_type": ANIMATION_LABELS, "button_position": POSITION_LABELS,
+                         "hotkey_dnd_mode": DND_MODE_LABELS}
         self._error_labels: dict[str, list[ttk.Label]] = {}
         self._widgets: dict[str, list[ttk.Widget]] = {}
         self._tab_of: dict[str, int] = {}
@@ -378,6 +405,13 @@ class ConfigGUI:
         self._check(advanced, "system_tray")
         self._check(advanced, "show_notifications")
         self._note(advanced, "«--debug» al arrancar tiene prioridad sobre el nivel de log.")
+        for key in ("hotkey_config", "hotkey_dnd"):
+            self._field(advanced, key, ttk.Entry(advanced, width=20,
+                                                 textvariable=self._vars[key]))
+        self._combo(advanced, "hotkey_dnd_mode", list(DND_MODE_LABELS.values()))
+        self._note(advanced, "Atajos para todo Windows, p. ej. ctrl+alt+s o ctrl+shift+f9 "
+                             "(vacío = sin atajo). Si otro programa ya usa uno, se avisa y "
+                             "se sigue sin él.")
 
         self._build_stats_tab()
 

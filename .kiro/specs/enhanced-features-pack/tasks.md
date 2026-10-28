@@ -365,8 +365,8 @@ The implementation uses Python with type hints throughout, maintaining consisten
   - Test statistics are collected from all sources
   - Ask the user if questions arise
 
-- [ ] 13. Wire SystemTrayIcon into main application
-  - [ ] 13.1 Modify main.py to create and start SystemTrayIcon
+- [x] 13. Wire SystemTrayIcon into main application
+  - [x] 13.1 Modify main.py to create and start SystemTrayIcon
     - Import SystemTrayIcon
     - Create SystemTrayIcon instance with controller, config, callbacks
     - Call start() to initialize tray icon
@@ -375,55 +375,58 @@ The implementation uses Python with type hints throughout, maintaining consisten
     - Handle system tray creation failure gracefully
     - _Requirements: 1.1, 18.1, 18.2, 18.3_
   
-  - [ ] 13.2 Implement graceful shutdown with tray icon cleanup
+  - [x] 13.2 Implement graceful shutdown with tray icon cleanup
     - Call SystemTrayIcon.stop() in shutdown handler
     - Ensure proper thread cleanup
     - _Requirements: 1.8_
   
-  - [ ] 13.3 Update Controller to send status updates to tray icon
+  - [x] 13.3 Update Controller to send status updates to tray icon
     - Update tray icon when monitoring state changes
     - Update tray icon when errors occur (Spotify connection lost)
     - Send notifications for important events
     - _Requirements: 1.2, 1.3, 1.4, 1.7_
 
-- [ ] 14. Implement ConfigGUI integration with main application
-  - [ ] 14.1 Create show_config_gui() function in main.py
+- [x] 14. Implement ConfigGUI integration with main application
+  - [x] 14.1 Create show_config_gui() function in main.py
     - Create ConfigGUI instance on first call
     - Show existing instance on subsequent calls
     - Run in Tkinter thread (same as ButtonUI)
     - _Requirements: 27.3_
   
-  - [ ] 14.2 Implement configuration hot-reload
+  - [x] 14.2 Implement configuration hot-reload
     - Watch config.json for changes using file modification time
     - Reload configuration when file changes
     - Apply changes to running components (AnimationManager, StatisticsManager, etc.)
     - _Requirements: 8.3, 8.4_
   
-  - [ ] 14.4 Atajo de teclado global para abrir la configuración (pedido por el usuario, 28/10/2026)
+  - [x] 14.4 Atajo de teclado global para abrir la configuración (pedido por el usuario, 28/10/2026)
     - Atajo de todo el sistema (también con el foco en el navegador), registrado con RegisterHotKey
     - Si el atajo ya está ocupado: avisar en el log y seguir sin él
     - _Requirements: diseño, ConfigGUI «Support keyboard shortcut (Ctrl+,)»_
 
-  - [ ]* 14.3 Write integration tests for configuration GUI
+  - [x]* 14.3 Write integration tests for configuration GUI
+    - Verificado con scripts de humo sobre la app real (Ctrl+Alt+S abre la ventana,
+      editar config.json recarga y registra atajos nuevos, Salir cierra todo); no
+      están en pytest porque pulsan teclas reales y abren ventanas.
     - Test opening ConfigGUI from tray menu
     - Test applying configuration changes
     - Test hot-reload when config.json changes
     - _Requirements: 7.1, 7.2, 8.3, 8.4, 27.3_
 
-- [ ] 15. Implement statistics viewing and export interfaces
-  - [ ] 15.1 Create show_statistics() function in main.py
+- [x] 15. Implement statistics viewing and export interfaces
+  - [x] 15.1 Create show_statistics() function in main.py
     - Call StatisticsManager.get_summary()
     - Display summary in a simple Tkinter dialog or message box
     - Show metrics: total shows, accepts, dismissals, timeouts, accept rate, avg decision time, active time, most used app, most active hour, DND usage
     - _Requirements: 13.1, 13.2, 27.4, 29.1, 29.2, 29.3, 29.4, 29.5, 29.6, 29.7_
   
-  - [ ] 15.2 Add CSV export menu option in ConfigGUI Statistics tab
+  - [x] 15.2 Add CSV export menu option in ConfigGUI Statistics tab
     - Open file dialog for save location
     - Call StatisticsManager.export_csv()
     - Handle export errors (permissions, disk full)
     - _Requirements: 13.3, 13.5_
   
-  - [ ] 15.3 Add HTML dashboard generation in ConfigGUI Statistics tab
+  - [x] 15.3 Add HTML dashboard generation in ConfigGUI Statistics tab
     - Open file dialog for save location
     - Call StatisticsManager.generate_html_dashboard()
     - Open generated HTML in default browser

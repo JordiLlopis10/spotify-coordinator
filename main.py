@@ -7,19 +7,28 @@ import logging
 import logging.handlers
 import sys
 import time
+import tkinter as tk
+import webbrowser
 from pathlib import Path
+from tkinter import messagebox
 
-from config import load_config
+from config import CONFIG_PATH, Config, load_config, read_config
+from config_gui import ConfigGUI
 from controller import Actions, Controller
 from dnd_dialogs import ASK, PRESETS, ask_and_enable
 from dnd_manager import DoNotDisturbManager
 from dnd_state import DoNotDisturbMode
+from hotkeys import HotkeyManager, format_hotkey
 from media import MediaWatcher
-from statistics_manager import StatisticsManager
+from statistics_manager import StatisticsManager, format_summary
+from system_tray import APP_NAME, SystemTrayIcon
 from ui import ButtonUI
 
 TICK_SECONDS = 0.25
+CONFIG_CHECK_SECONDS = 2.0  # cada cuánto se mira si config.json cambió (edición a mano)
+SUMMARY_DAYS = 30
 LOG_FILE = Path(__file__).with_name("spotify_coordinator.log")
+DASHBOARD_FILE = Path(__file__).with_name("estadisticas.html")
 
 
 def setup_logging() -> None:
@@ -36,6 +45,11 @@ def setup_logging() -> None:
                         handlers=[handler])
 
 
+def apply_log_level(cfg: Config) -> None:
+    if "--debug" not in sys.argv:  # --debug manda sobre log_level de config.json
+        logging.getLogger().setLevel(cfg.log_level)
+
+
 def acquire_single_instance():
     """Evita lanzar dos copias (p. ej. arranque con Windows + manual)."""
     handle = ctypes.windll.kernel32.CreateMutexW(None, False, "Local\\SpotifyVideoCoordinator")
@@ -44,12 +58,19 @@ def acquire_single_instance():
     return handle
 
 
+def _config_mtime() -> int | None:
+    try:
+        return CONFIG_PATH.stat().st_mtime_ns
+    except OSError:
+        return None
+
+
 async def amain() -> None:
     cfg = load_config()
-    if "--debug" not in sys.argv:  # --debug manda sobre log_level de config.json
-        logging.getLogger().setLevel(cfg.log_level)
+    apply_log_level(cfg)
     log = logging.getLogger("main")
     loop = asyncio.get_running_loop()
+    stopping = asyncio.Event()
 
     # DND y estadísticas usan time.time() (se guardan en disco); el controlador, monotonic().
     dnd = DoNotDisturbManager()
@@ -57,11 +78,113 @@ async def amain() -> None:
                               retention_days=cfg.statistics.retention_days,
                               auto_cleanup=cfg.statistics.auto_cleanup)
     stats.track_dnd(dnd)
+    hotkeys = HotkeyManager()
+    tray: SystemTrayIcon | None = None
+    config_window: list[ConfigGUI] = []  # solo se toca desde el hilo de Tk
 
+    # ---- acciones que llegan desde otros hilos (bandeja, atajos, botón) -----------
     def request_dnd(mode: DoNotDisturbMode) -> None:
-        """Desde cualquier hilo: pide el dato si hace falta (en el hilo de Tk) y activa."""
+        """Pide el dato si hace falta (en el hilo de Tk) y activa el No molestar."""
         ui.call(lambda root: ask_and_enable(root, dnd, mode))
 
+    def toggle_dnd() -> None:
+        if dnd.is_active(time.time()):
+            dnd.disable()
+        else:
+            dnd.enable(DoNotDisturbMode(cfg.hotkeys.dnd_mode), time.time())
+
+    def open_config() -> None:
+        def show(root: tk.Tk) -> None:
+            if not config_window or config_window[0].window is None:
+                config_window[:] = [ConfigGUI(
+                    root, CONFIG_PATH, stats=stats,
+                    on_apply=lambda new: loop.call_soon_threadsafe(reconfigure, new),
+                    on_close=config_window.clear)]  # se destruye al cerrar
+            config_window[0].show()
+        ui.call(show)
+
+    def show_summary() -> None:
+        def show(root: tk.Tk) -> None:
+            messagebox.showinfo(f"{APP_NAME} · Estadísticas",
+                                format_summary(stats.get_summary(SUMMARY_DAYS), SUMMARY_DAYS),
+                                parent=root)
+        ui.call(show)
+
+    def open_dashboard() -> None:
+        try:
+            stats.generate_html_dashboard(DASHBOARD_FILE, SUMMARY_DAYS)
+        except OSError as exc:
+            log.error("No se pudo generar el dashboard: %s", exc)
+            if tray is not None:
+                tray.show_notification("No se pudo generar el dashboard", str(exc))
+            return
+        webbrowser.open(DASHBOARD_FILE.resolve().as_uri())
+
+    def request_exit() -> None:
+        loop.call_soon_threadsafe(stopping.set)
+
+    def set_error(message: str | None) -> None:
+        if tray is not None:
+            tray.set_error(message)
+
+    # ---- bandeja y atajos -------------------------------------------------------
+    def start_tray(current: Config) -> SystemTrayIcon | None:
+        icon = SystemTrayIcon(dnd, on_config=open_config, on_stats=show_summary,
+                              on_dashboard=open_dashboard, on_exit=request_exit,
+                              ask_dnd=request_dnd, notifications=current.show_notifications)
+        icon.config_shortcut = format_hotkey(current.hotkeys.config)
+        if icon.start():
+            return icon
+        ui.call(lambda root: messagebox.showwarning(
+            APP_NAME, "No se pudo crear el icono de la bandeja del sistema.\n\n"
+            "La aplicación sigue funcionando con el botón flotante y los atajos de teclado. "
+            "Los detalles están en el log.", parent=root))
+        return None
+
+    def register_hotkeys(current: Config) -> None:
+        bindings = {}
+        if current.hotkeys.config:
+            bindings[current.hotkeys.config] = open_config
+        if current.hotkeys.dnd:
+            bindings[current.hotkeys.dnd] = toggle_dnd
+        taken = [combo for combo, ok in hotkeys.start(bindings).items() if not ok]
+        if taken and tray is not None:
+            tray.show_notification("Atajo no disponible",
+                                   f"{', '.join(map(format_hotkey, taken))}: ya lo usa otro "
+                                   "programa. Cámbialo en Configuración → Avanzado.")
+
+    # ---- recarga en caliente ------------------------------------------------------
+    def reconfigure(new: Config) -> None:
+        """Aplica una configuración nueva (Guardar/Aplicar o config.json editado a mano)."""
+        nonlocal cfg, tray
+        if new == cfg:
+            return
+        old, cfg = cfg, new
+        log.info("Configuración actualizada")
+        apply_log_level(new)
+        controller.update_config(new)
+        watcher.update_config(new)
+        ui.configure(text=new.button_text, position=new.ui.button_position,
+                     animation=new.ui.animation)
+        if new.statistics.enabled:
+            stats.enable()
+        else:
+            stats.disable()
+        stats.retention_days = new.statistics.retention_days
+        stats.auto_cleanup = new.statistics.auto_cleanup
+        if new.system_tray and tray is None:
+            tray = start_tray(new)
+        elif not new.system_tray and tray is not None:
+            tray.stop()
+            tray = None
+        elif tray is not None:
+            tray.notifications = new.show_notifications
+            tray.config_shortcut = format_hotkey(new.hotkeys.config)
+        if new.hotkeys != old.hotkeys:
+            register_hotkeys(new)
+        watcher.refresh()
+
+    # ---- núcleo -------------------------------------------------------------------
     controller: Controller
     watcher: MediaWatcher
     ui = ButtonUI(
@@ -77,7 +200,8 @@ async def amain() -> None:
         on_dnd=request_dnd,
         dnd_options=PRESETS + ASK,
     )
-    watcher = MediaWatcher(cfg, loop, lambda snap: controller.update(snap, time.monotonic()))
+    watcher = MediaWatcher(cfg, loop, lambda snap: controller.update(snap, time.monotonic()),
+                           on_error=set_error)
     shown = {"gen": 0}  # invalida un show pendiente si llega un hide mientras se lee la canción
 
     async def show_with_track() -> None:
@@ -100,22 +224,43 @@ async def amain() -> None:
         video_ended=dnd.on_video_stopped,
     ), is_dnd_active=lambda: dnd.is_active(time.time()))
 
-    ui.start()
-    stats.start()
-    await watcher.start()
-    log.info("Vigilando sesiones multimedia (vídeo: %s | música: %s). Ctrl+C para salir.",
-             "/".join(cfg.video_apps), cfg.spotify_app)
-
-    next_poll = 0.0
     try:
-        while True:
+        ui.start()
+        stats.start()
+        if cfg.system_tray:
+            tray = start_tray(cfg)
+        register_hotkeys(cfg)
+        await watcher.start()
+        log.info("Vigilando sesiones multimedia (vídeo: %s | música: %s). Para salir: "
+                 "bandeja → Salir, o Ctrl+C con consola.",
+                 "/".join(cfg.video_apps), cfg.spotify_app)
+
+        next_poll = 0.0
+        next_config_check = time.monotonic() + CONFIG_CHECK_SECONDS
+        config_mtime = _config_mtime()
+        while not stopping.is_set():
             now = time.monotonic()
             if now >= next_poll:  # respaldo por si algún evento se pierde
                 watcher.refresh()
                 next_poll = now + cfg.poll_seconds
+            if now >= next_config_check:
+                next_config_check = now + CONFIG_CHECK_SECONDS
+                mtime = _config_mtime()
+                if mtime != config_mtime:
+                    config_mtime = mtime
+                    new = read_config()  # None si está a medio editar: se mantiene la actual
+                    if new is not None:
+                        reconfigure(new)
             controller.tick(now)
-            await asyncio.sleep(TICK_SECONDS)
+            try:
+                await asyncio.wait_for(stopping.wait(), TICK_SECONDS)
+            except TimeoutError:
+                pass
+        log.info("Saliendo (desde la bandeja).")
     finally:
+        hotkeys.stop()
+        if tray is not None:
+            tray.stop()
         watcher.stop()
         ui.stop()
         stats.stop()
