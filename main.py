@@ -10,6 +10,7 @@ import threading
 import time
 import tkinter as tk
 import webbrowser
+from dataclasses import dataclass
 from pathlib import Path
 from tkinter import messagebox
 
@@ -17,11 +18,11 @@ from config import CONFIG_PATH, Config, load_config_or_recover, read_config
 from config_gui import ConfigGUI
 from controller import Actions, Controller
 from dnd_dialogs import ASK, PRESETS, ask_and_enable
-from dnd_manager import DoNotDisturbManager
+from dnd_manager import STATE_PATH, DoNotDisturbManager
 from dnd_state import DoNotDisturbMode
 from hotkeys import HotkeyManager, format_hotkey
 from media import MediaWatcher
-from statistics_manager import StatisticsManager, format_summary
+from statistics_manager import DB_PATH, EVENTS_PATH, StatisticsManager, format_summary
 from system_tray import APP_NAME, SystemTrayIcon
 from ui import ButtonUI
 
@@ -81,23 +82,38 @@ def acquire_single_instance():
     return handle
 
 
-def _config_mtime() -> int | None:
+@dataclass(frozen=True)
+class AppFiles:
+    """Dónde guarda la app sus datos: junto al código (los tests usan una carpeta temporal)."""
+    config: Path = CONFIG_PATH
+    dnd_state: Path = STATE_PATH
+    events: Path = EVENTS_PATH
+    db: Path = DB_PATH
+    dashboard: Path = DASHBOARD_FILE
+
+    @classmethod
+    def in_folder(cls, folder: Path) -> AppFiles:
+        return cls(*(Path(folder) / getattr(cls, name).name
+                     for name in ("config", "dnd_state", "events", "db", "dashboard")))
+
+
+def _mtime(path: Path) -> int | None:
     try:
-        return CONFIG_PATH.stat().st_mtime_ns
+        return path.stat().st_mtime_ns
     except OSError:
         return None
 
 
-async def amain() -> None:
-    cfg, config_notice = load_config_or_recover()
+async def amain(files: AppFiles = AppFiles()) -> None:
+    cfg, config_notice = load_config_or_recover(files.config)
     apply_log_level(cfg)
     log = logging.getLogger("main")
     loop = asyncio.get_running_loop()
     stopping = asyncio.Event()
 
     # DND y estadísticas usan time.time() (se guardan en disco); el controlador, monotonic().
-    dnd = DoNotDisturbManager()
-    stats = StatisticsManager(enabled=cfg.statistics.enabled,
+    dnd = DoNotDisturbManager(files.dnd_state)
+    stats = StatisticsManager(files.events, files.db, enabled=cfg.statistics.enabled,
                               retention_days=cfg.statistics.retention_days,
                               auto_cleanup=cfg.statistics.auto_cleanup)
     stats.track_dnd(dnd)
@@ -120,7 +136,7 @@ async def amain() -> None:
         def show(root: tk.Tk) -> None:
             if not config_window or config_window[0].window is None:
                 config_window[:] = [ConfigGUI(
-                    root, CONFIG_PATH, stats=stats,
+                    root, files.config, stats=stats,
                     on_apply=lambda new: loop.call_soon_threadsafe(reconfigure, new),
                     on_close=config_window.clear)]  # se destruye al cerrar
             config_window[0].show()
@@ -135,13 +151,13 @@ async def amain() -> None:
 
     def open_dashboard() -> None:
         try:
-            stats.generate_html_dashboard(DASHBOARD_FILE, SUMMARY_DAYS)
+            stats.generate_html_dashboard(files.dashboard, SUMMARY_DAYS)
         except OSError as exc:
             log.error("No se pudo generar el dashboard: %s", exc)
             if tray is not None:
                 tray.show_notification("No se pudo generar el dashboard", str(exc))
             return
-        webbrowser.open(DASHBOARD_FILE.resolve().as_uri())
+        webbrowser.open(files.dashboard.resolve().as_uri())
 
     def request_exit() -> None:
         loop.call_soon_threadsafe(stopping.set)
@@ -275,7 +291,7 @@ async def amain() -> None:
 
         next_poll = 0.0
         next_config_check = time.monotonic() + CONFIG_CHECK_SECONDS
-        config_mtime = _config_mtime()
+        config_mtime = _mtime(files.config)
         while not stopping.is_set():
             now = time.monotonic()
             if not watcher_ready and now >= next_watcher_retry:
@@ -286,10 +302,10 @@ async def amain() -> None:
                 next_poll = now + cfg.poll_seconds
             if now >= next_config_check:
                 next_config_check = now + CONFIG_CHECK_SECONDS
-                mtime = _config_mtime()
+                mtime = _mtime(files.config)
                 if mtime != config_mtime:
                     config_mtime = mtime
-                    new = read_config()  # None si está a medio editar: se mantiene la actual
+                    new = read_config(files.config)  # None si está a medio editar
                     if new is not None:
                         reconfigure(new)
             controller.tick(now)

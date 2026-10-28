@@ -1,10 +1,10 @@
 # Spotify ↔ vídeo de clase
 
-Vigila las sesiones multimedia de Windows (SMTC). Cuando el vídeo del navegador
-lleva `wait_seconds` pausado/detenido, muestra un botón flotante **▶ Reanudar Spotify**
-(abajo a la derecha, siempre visible). Al pulsarlo reanuda Spotify; con la **✕** se
-descarta sin reproducir; si el vídeo vuelve a sonar, el botón se cierra y Spotify
-se pausa solo.
+Vigila las sesiones multimedia de Windows (SMTC). Cuando empieza un vídeo en el navegador,
+pausa Spotify. Cuando el vídeo lleva `wait_seconds` en pausa, muestra un botón flotante
+**▶ Reanudar Spotify** (abajo a la izquierda por defecto, siempre visible, con la canción
+debajo). Al pulsarlo reanuda Spotify; con la **✕** se descarta sin reproducir; si el vídeo
+vuelve a sonar, el botón se cierra y Spotify se pausa solo.
 
 ## Instalación (Windows 10/11, Python 3.9–3.13)
 
@@ -27,6 +27,43 @@ Arrancar con Windows (acceso directo en Startup, con pythonw):
 .\.venv\Scripts\python install_startup.py --remove   # desactivar
 ```
 
+Solo puede haber una copia en marcha. Para cerrarla: icono de la bandeja → **Salir**.
+
+### Icono de la bandeja
+
+Verde = vigilando, amarillo = No molestar, rojo = error (p. ej. los controles multimedia de
+Windows no responden; la app reintenta sola cada 10 s). El tooltip dice cuánto queda de No
+molestar. Menú: estado, Reanudar ahora, No molestar, Configuración…, Estadísticas…,
+Abrir dashboard… y Salir. Avisa con una notificación al cambiar de estado (se puede quitar).
+
+### No molestar
+
+Mientras está activo no aparece el botón (Spotify se sigue pausando al empezar un vídeo).
+Se activa desde la bandeja, con **clic derecho en el botón** o con un atajo de teclado:
+
+- **Hasta que termine el vídeo**: se apaga al cerrar la pestaña del vídeo (no al pausarlo).
+- **15 minutos**, **30 minutos**, **1 hora**.
+- **Otra duración…** (de 1 a 1440 minutos) y **Hasta las…** (acepta `18:30`, `9.05`, `18h`).
+
+Se guarda en `dnd_state.json`: sobrevive a reiniciar la app.
+
+### Ventana de configuración
+
+Con **Ctrl+Alt+S**, desde la bandeja o con `.\.venv\Scripts\python config_gui.py`. Pestañas:
+General, Tiempos, Botón y animación, Aplicaciones, Estadísticas y Avanzado. Los errores se
+marcan al escribir; **Guardar** aplica y cierra, **Aplicar** aplica sin cerrar, **Vista
+previa** enseña la animación y **Restaurar valores por defecto** no guarda hasta que pulses
+Guardar. Los cambios se aplican sin reiniciar. También vale editar `config.json` a mano: la
+app lo relee a los 2 s (si está a medio escribir, espera a que sea válido).
+
+### Estadísticas
+
+Se cuentan botones mostrados, aceptados, descartados y sin respuesta, el tiempo que tardas en
+decidir, el tiempo de vídeo, la app más usada, la hora más activa y los usos de No molestar.
+Bandeja → **Estadísticas…** (resumen de 30 días) o **Abrir dashboard…** (página con gráficos).
+En la pestaña Estadísticas de la configuración: exportar a CSV, guardar el dashboard donde
+quieras y borrar los eventos más antiguos que el periodo de conservación.
+
 ## Configuración (`config.json`)
 
 | Clave | Por defecto | Significado |
@@ -37,13 +74,35 @@ Arrancar con Windows (acceso directo en Startup, con pythonw):
 | `poll_seconds` | 1 | sondeo de respaldo (el trabajo real lo hacen los eventos) |
 | `video_apps` | chrome, msedge, firefox | apps que cuentan como "vídeo" (nombre o app id completo) |
 | `spotify_app` | spotify | nombre de la app de Spotify |
-| `button_text` | ▶ Reanudar Spotify | texto del botón |
+| `button_text` | ▶ Reanudar Spotify | texto del botón (una línea, hasta 60 caracteres) |
+| `ui.button_position` | bottom_left | `bottom_left`, `bottom_right`, `top_left`, `top_right` |
+| `ui.animation.type` | fade_slide | `none`, `fade`, `slide`, `fade_slide` |
+| `ui.animation.duration_ms` | 300 | de 100 a 2000 |
+| `ui.animation.enabled` | true | false = aparece y desaparece sin animar |
+| `statistics.enabled` | true | false = no se registra nada nuevo |
+| `statistics.retention_days` | 90 | días que se conservan los eventos |
+| `statistics.auto_cleanup` | true | borrar solos los eventos más antiguos |
+| `system_tray` | true | icono en la bandeja |
+| `show_notifications` | true | notificaciones de la bandeja |
+| `log_level` | INFO | `DEBUG`, `INFO`, `WARNING`, `ERROR` (`--debug` manda) |
+| `hotkeys.config` | ctrl+alt+s | abrir la configuración (vacío = sin atajo) |
+| `hotkeys.dnd` | (vacío) | activar/desactivar No molestar, p. ej. `ctrl+alt+d` |
+| `hotkeys.dnd_mode` | session | modo del atajo: `session`, `timed_15`, `timed_30`, `timed_60` |
+
+Un `config.json` de una versión anterior sigue valiendo: lo que falta toma el valor por
+defecto y no se reescribe hasta que guardes desde la ventana. Una clave con un valor no válido
+usa su valor por defecto (se explica en el log). Si el fichero entero está dañado (no es JSON),
+se copia a `config.json.bak`, se crea uno nuevo por defecto y se avisa con la línea y columna
+del error.
 
 Las sesiones detectadas se listan en el log al arrancar. Se compara con el nombre
 de la app, no con un trozo: `msedge` reconoce a Edge pero no a `msedgewebview2.exe` (lo usan
 Widgets, Outlook...). Firefox instalado con el instalador normal se presenta con un código
 (p. ej. `308046B0AF4A39CB`) que se lee del registro, así que `firefox` basta. Para otra app,
 copia a `video_apps` su nombre (`vlc`) o el app id tal como sale en el log.
+
+Si un atajo ya lo usa otro programa, la bandeja avisa y se puede cambiar en Configuración →
+Avanzado.
 
 ## Privacidad
 
@@ -63,4 +122,18 @@ copia a `video_apps` su nombre (`vlc`) o el app id tal como sale en el log.
 - Con varias pestañas reproduciendo, se usa la sesión "actual" que indica Windows.
 - Si no hay sesión de Spotify abierta, no se muestra el botón.
 - Si al arrancar suenan vídeo y Spotify a la vez, se pausa Spotify.
-- Tests de la lógica: `.\.venv\Scripts\python -m pip install pytest; .\.venv\Scripts\python -m pytest`
+- Consumo en reposo: alrededor del 0,05 % de la CPU y ~30 MB de memoria.
+
+## Tests
+
+```powershell
+.\.venv\Scripts\python -m pytest -q                       # todos
+.\.venv\Scripts\python -m pytest -q -m "not visual and not e2e"   # rápido: sin capturas ni la app entera
+.\.venv\Scripts\python -m pytest -q --cov                 # con informe de cobertura
+```
+
+Algunos tests abren ventanas reales un momento (el botón arriba a la derecha, la ventana de
+configuración, un icono en la bandeja) y pulsan atajos poco usados (Ctrl+Alt+Mayús+F22/F23/F24):
+mejor no tocar el ratón ni el teclado mientras se ejecutan. `visual` compara capturas de
+pantalla y `e2e` arranca la app entera con los controles multimedia simulados. Las capturas de referencia están en
+`tests/visual/` (`UPDATE_VISUAL=1` las regenera si cambias el aspecto del botón a propósito).

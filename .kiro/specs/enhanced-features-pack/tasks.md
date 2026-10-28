@@ -630,8 +630,8 @@ The implementation uses Python with type hints throughout, maintaining consisten
     - Test existing features work with enhanced config
     - _Requirements: 25.1, 25.2, 25.3, 25.4_
 
-- [ ] 23. Final integration and end-to-end testing
-  - [ ] 23.1 Test complete user flow: Install to daily use
+- [x] 23. Final integration and end-to-end testing
+  - [x] 23.1 Test complete user flow: Install to daily use
     - Start application with default config
     - System tray icon appears
     - Detect video, button appears with animation
@@ -641,9 +641,10 @@ The implementation uses Python with type hints throughout, maintaining consisten
     - DND expires, monitoring resumes
     - View statistics summary
     - Export CSV
+    - Hecho en tests/test_e2e.py: amain() real con SMTC simulado y carpeta temporal.
     - _Requirements: All requirements_
   
-  - [ ] 23.2 Test complete user flow: Configuration changes
+  - [x] 23.2 Test complete user flow: Configuration changes
     - Open ConfigGUI from tray menu
     - Change animation type to fade
     - Preview animation
@@ -651,7 +652,7 @@ The implementation uses Python with type hints throughout, maintaining consisten
     - Verify animation reflects new setting
     - _Requirements: 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 8.1, 8.2, 8.3, 8.4, 8.5, 28.1, 28.2, 28.3, 28.4, 28.5_
   
-  - [ ] 23.3 Test complete user flow: Error recovery
+  - [x] 23.3 Test complete user flow: Error recovery
     - Corrupt config.json
     - Restart application
     - Verify backup created
@@ -659,19 +660,22 @@ The implementation uses Python with type hints throughout, maintaining consisten
     - Verify user notified
     - _Requirements: 19.1, 19.2, 19.3, 19.4, 19.5_
   
-  - [ ]* 23.4 Perform manual testing on real system
+  - [-]* 23.4 Perform manual testing on real system
     - Test on actual Windows machine with real Spotify and browsers
     - Test system tray integration
     - Test animations smoothness
     - Test DND modes with real video playback
     - Collect statistics over multiple sessions
+    - Parcial: la app real del usuario funciona a diario con Chrome + Spotify (bandeja,
+      atajo, autocierre vistos en el log). Firefox/Edge y varias pestañas solo simulados.
 
-- [ ] 24. Final checkpoint and documentation
+- [x] 24. Final checkpoint and documentation
   - Ensure all tests pass
   - Generate final coverage report
   - Update README.md with new features
   - Update requirements.txt with all dependencies
   - Ask the user if questions arise or if ready for deployment
+  - Hecho: 451 tests, cobertura 94 % (main.py 83 %), README reescrito.
 
 - [ ] 25. Rediseño visual del dashboard de estadísticas (pedido por el usuario, 28/10/2026)
   - Aspecto mucho más futurista y moderno, pero intuitivo y claro

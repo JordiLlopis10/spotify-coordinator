@@ -66,6 +66,8 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
   `spotify_coordinator.log` si no hay consola, es decir con `pythonw`); mutex de instancia única.
   `reconfigure()` aplica una Config nueva a todos los componentes. Lo que llega de otros hilos
   (bandeja, atajos) pasa al hilo de Tk con `ui.call()` o al de asyncio con `call_soon_threadsafe`.
+  `amain(files: AppFiles)`: rutas de datos (por defecto junto al código; `AppFiles.in_folder()`
+  para los tests de punta a punta, que así no tocan los ficheros reales).
   "Salir" de la bandeja → `stopping` → `finally` para atajos, bandeja, watcher, Tk y estadísticas.
   `install_excepthooks()`: errores no capturados (principal y otros hilos) al log; Tk también
   (`report_callback_exception`). Con pythonw no hay stderr y se perderían.
@@ -112,7 +114,7 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
 - `hotkeys.py` — `HotkeyManager` (RegisterHotKey en un hilo con su bucle de mensajes);
   `normalize_hotkey("Alt+Ctrl+S")` → `"ctrl+alt+s"`, `format_hotkey()` para mostrarlo.
 - `dnd_dialogs.py` — diálogos de "Otra duración…" (minutos) y "Hasta las…" (acepta 18:30, 9.05, 18h).
-- Plan y estado por tareas en `.kiro/specs/enhanced-features-pack/tasks.md` (fases 1-8 hechas).
+- Plan y estado por tareas en `.kiro/specs/enhanced-features-pack/tasks.md` (fases 1-9 hechas).
   Pendiente pedido por el usuario: rediseño del dashboard (tarea 25), futurista pero claro.
 - Relojes: `Controller` usa `time.monotonic()`; DND y estadísticas usan `time.time()` (se persisten).
 - `install_startup.py` — acceso directo en Startup (`--remove` para quitarlo).
@@ -132,14 +134,17 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
   si falla, la captura queda en `tests/visual/failed/`). `conftest.py`: perfiles de hypothesis
   (`HYPOTHESIS_PROFILE=thorough` = 1000 ejemplos). `test_thread_safety.py` (pystray real, menú
   emergente real, Property 9), `test_privacy.py`, `test_backward_compat.py` (config.json de main).
+  `test_e2e.py` (marca `e2e`): `amain()` entero en un hilo con MockSMTC, carpeta temporal, diálogos
+  sustituidos, reloj de main adelantable y atajos Ctrl+Alt+Shift+F22/F23 (no chocan con la copia
+  real de la app, que tiene Ctrl+Alt+S).
 
 Flujo: eventos WinRT (otros hilos) → `call_soon_threadsafe` → `MediaWatcher.refresh()` →
 `Controller.update(snapshot, now)` → `Actions` (ui.show/hide, pause/play Spotify).
 
 ## Comandos
 ```powershell
-.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 443 a 28/10/2026)
-.\.venv\Scripts\python -m pytest -q -m "not visual"   # sin abrir ventanas
+.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 451 a 28/10/2026)
+.\.venv\Scripts\python -m pytest -q -m "not visual and not e2e"   # rápido
 .\.venv\Scripts\python -m pytest -q --cov    # cobertura (.coveragerc)
 .\run.bat --debug                            # ejecutar con logs detallados
 .\run_silent.bat                             # ejecutar sin consola
@@ -174,8 +179,12 @@ instancia única, creación/borrado del acceso directo de inicio, 15 tests.
 **Verificado (Diciembre 2024)**: Mejoras visuales aplicadas - bordes suaves sin pixelación, posición 
 inferior izquierda, rendering con super-sampling 8x.
 
-No comprobado: arranque real tras reiniciar Windows, autocierre a 60 s en pantalla (solo en tests),
-Firefox/Edge, aviso de "sin sesión de vídeo", varias pestañas reproduciendo a la vez.
+28/10/2026, con la app real del usuario: bandeja, Ctrl+Alt+S, autocierre a 60 s y el aviso de
+"sin sesión de vídeo" (vistos en el log), consumo en reposo, 62 FPS de la animación. Cobertura
+94 % (main.py 83 %).
+
+No comprobado en real: arranque tras reiniciar Windows, Firefox/Edge (solo con SMTC simulado),
+varias pestañas reproduciendo a la vez (ídem).
 
 ## Ideas pendientes
 - Comprobar el comportamiento con varias pestañas y con Edge/Firefox.

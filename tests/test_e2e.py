@@ -1,0 +1,359 @@
+"""La app entera de punta a punta (tarea 23): `main.amain()` con sus hilos reales.
+
+Tk, pystray, atajos de teclado, el hilo de estadísticas y el bucle asyncio son los de verdad;
+solo SMTC es falso (MockSMTC) y los datos van a una carpeta temporal. Los diálogos modales se
+sustituyen por un registro y el reloj de `main` se puede adelantar (No molestar de 30 min).
+Abre el botón y un icono en la bandeja unos segundos: `pytest -m "not e2e"` se los salta.
+"""
+import asyncio
+import csv
+import ctypes
+import json
+import logging
+import sys
+import threading
+import time
+from pathlib import Path
+from types import SimpleNamespace
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import pytest
+
+import config_gui
+import main
+import media
+from config import Config, read_config
+from config_gui import ANIMATION_LABELS
+from dnd_state import DoNotDisturbMode as M
+from hotkeys import HotkeyManager
+from mock_smtc import PAUSED, PLAYING, MockSMTC
+from system_tray import TrayStatus
+from ui_harness import UITestHarness
+
+pytestmark = pytest.mark.e2e
+
+# Atajos poco usados para no chocar con los de la copia de la app que esté en marcha.
+HOTKEYS = {"config": "ctrl+alt+shift+f22", "dnd": "ctrl+alt+shift+f23", "dnd_mode": "timed_15"}
+VK = {"ctrl": 0x11, "alt": 0x12, "shift": 0x10, "f22": 0x85, "f23": 0x86}
+
+
+def press(*keys):
+    user32 = ctypes.windll.user32
+    try:
+        for k in keys:
+            user32.keybd_event(VK[k], 0, 0, 0)
+    finally:
+        for k in reversed(keys):
+            user32.keybd_event(VK[k], 0, 0x0002, 0)  # KEYEVENTF_KEYUP
+
+
+def wait_for(check, timeout=5.0, what="la condición"):
+    deadline = time.monotonic() + timeout
+    while True:
+        value = check()
+        if value:
+            return value
+        if time.monotonic() > deadline:
+            raise AssertionError(f"no se cumplió {what} en {timeout} s")
+        time.sleep(0.05)
+
+
+def base_config(**overrides):
+    data = {"wait_seconds": 1, "debounce_seconds": 0.5, "button_timeout_seconds": 60,
+            "poll_seconds": 1, "show_notifications": False, "hotkeys": HOTKEYS,
+            "ui": {"button_position": "top_right",
+                   "animation": {"type": "fade_slide", "duration_ms": 200}}}
+    data.update(overrides)
+    return json.dumps(data, indent=2)
+
+
+class RunningApp:
+    def __init__(self, tmp_path, monkeypatch, caplog, config_text):
+        self.caplog = caplog
+        self.files = main.AppFiles.in_folder(tmp_path)
+        if config_text is not None:
+            self.files.config.write_text(config_text, encoding="utf-8")
+        self.smtc = MockSMTC.install(monkeypatch)
+        self.offset = [0.0]  # segundos que se adelanta el reloj de main
+        monkeypatch.setattr(main, "time", SimpleNamespace(
+            time=lambda: time.time() + self.offset[0],
+            monotonic=lambda: time.monotonic() + self.offset[0]))
+        self.dialogs = []  # (tipo, título, texto) en vez de diálogos modales
+        for name in ("showinfo", "showwarning"):
+            monkeypatch.setattr(main.messagebox, name, lambda title, text, _n=name, **kw:
+                                self.dialogs.append((_n, title, text)))
+        self.notices = []  # notificaciones de la bandeja (aunque estén desactivadas)
+        real_notify = main.SystemTrayIcon.show_notification
+        monkeypatch.setattr(main.SystemTrayIcon, "show_notification",
+                            lambda tray, title, message: (self.notices.append((title, message)),
+                                                          real_notify(tray, title, message)))
+        self.opened = []
+        monkeypatch.setattr(main.webbrowser, "open", self.opened.append)
+        monkeypatch.setattr(config_gui.webbrowser, "open", self.opened.append)
+        self.trays, self.buttons, self.guis = [], [], []
+        for name, seen in (("SystemTrayIcon", self.trays), ("ButtonUI", self.buttons),
+                           ("ConfigGUI", self.guis)):
+            monkeypatch.setattr(main, name, self._recording(getattr(main, name), seen))
+        self.error = None
+        self.expected_errors = []  # trozos de mensajes de ERROR que el test provoca a propósito
+        self.thread = threading.Thread(target=self._run, name="app-main")
+
+    def expect_error(self, fragment):
+        self.expected_errors.append(fragment)
+
+    @staticmethod
+    def _recording(cls, seen):
+        """Subclase que apunta cada instancia que crea main, para poder manejarla."""
+        def __init__(obj, *args, **kwargs):
+            cls.__init__(obj, *args, **kwargs)
+            seen.append(obj)
+        return type(cls.__name__, (cls,), {"__init__": __init__})
+
+    def _run(self):
+        try:
+            asyncio.run(main.amain(self.files))
+        except BaseException as exc:
+            self.error = exc
+
+    def start(self):
+        self.thread.start()
+        wait_for(lambda: "Vigilando sesiones multimedia" in self.caplog.text, 10,
+                 "que la app arranque")
+        if self.trays:
+            wait_for(lambda: self.tray._icon is not None and self.tray._icon.visible,
+                     what="que aparezca el icono de la bandeja")
+        self.harness = UITestHarness(self.button)
+        return self
+
+    @property
+    def tray(self):
+        return self.trays[0]
+
+    @property
+    def button(self):
+        return self.buttons[0]
+
+    def menu(self, *path):
+        """Pulsa un elemento del menú de la bandeja, en el hilo de pystray como el real."""
+        items = self.tray._icon.menu.items
+        for i, text in enumerate(path):
+            found = [it for it in items if it.text.split("\t")[0] == text]
+            assert found, f"no hay '{text}' en {[it.text for it in items]}"
+            if i < len(path) - 1:
+                items = found[0].submenu.items
+        done = threading.Event()
+        self.tray._in_tray_thread(lambda icon: (found[0](icon), done.set()))
+        assert done.wait(5)
+
+    def button_visible(self):
+        return self.harness.run(lambda root: bool(root.winfo_viewable()))
+
+    def config_window(self):
+        """La ventana de configuración ya abierta (en el hilo de Tk)."""
+        wait_for(lambda: self.guis and self.harness.run(
+            lambda root: self.guis[-1]._win is not None and
+            bool(self.guis[-1]._win.winfo_viewable())), what="que se abra la configuración")
+        return self.guis[-1]
+
+    def stop(self):
+        if self.thread.is_alive():
+            self.menu("Salir")
+            self.thread.join(15)
+        assert not self.thread.is_alive(), "la app no terminó al pulsar Salir"
+        if self.error is not None:
+            raise self.error
+
+
+@pytest.fixture
+def make_app(tmp_path, monkeypatch, caplog):
+    caplog.set_level(logging.INFO)
+    apps = []
+
+    def make(config_text=base_config()):
+        apps.append(RunningApp(tmp_path, monkeypatch, caplog, config_text))
+        return apps[-1]
+
+    yield make
+    for running in apps:
+        running.stop()
+    expected = [f for running in apps for f in running.expected_errors]
+    errors = [r for r in caplog.records if r.levelno >= logging.ERROR
+              and not any(f in r.getMessage() for f in expected)]
+    assert not errors, [r.getMessage() for r in errors]
+
+
+# ---- 23.1: uso diario -----------------------------------------------------------------------
+def test_daily_use(make_app, tmp_path, monkeypatch):
+    app = make_app()
+    spotify = app.smtc.add_session("Spotify.exe", PLAYING, title="Canción", artist="Grupo")
+    chrome = app.smtc.add_session("chrome.exe", PAUSED)
+    app.start()
+    assert app.tray._shown[0] is TrayStatus.ACTIVE
+
+    # empieza el vídeo: Spotify se pausa solo
+    chrome.set_status(PLAYING)
+    wait_for(lambda: spotify.status == PAUSED, what="que se pause Spotify")
+    # el vídeo se pausa: aparece el botón (con su animación) y se acepta
+    chrome.set_status(PAUSED)
+    app.harness.wait_shown(timeout=5)
+    app.harness.click("main")
+    wait_for(lambda: spotify.status == PLAYING, what="que Spotify reanude")
+    app.harness.wait_hidden()
+    assert spotify.commands == ["pause", "play"]
+
+    # No molestar 30 min desde la bandeja: Spotify se sigue pausando, pero no hay botón
+    app.menu("No molestar", "30 minutos")
+    wait_for(lambda: app.tray._shown[0] is TrayStatus.PAUSED)
+    assert json.loads(app.files.dnd_state.read_text(encoding="utf-8"))["mode"] == "timed_30"
+    chrome.set_status(PLAYING)
+    wait_for(lambda: spotify.status == PAUSED)
+    chrome.set_status(PAUSED)
+    time.sleep(2.5)  # más que wait + debounce
+    assert not app.button_visible()
+
+    # pasan 31 minutos: caduca y, como el vídeo sigue en pausa, aparece el botón
+    app.offset[0] += 31 * 60
+    app.harness.wait_shown(timeout=5)
+    wait_for(lambda: app.tray._shown[0] is TrayStatus.ACTIVE)
+    app.harness.click("close")
+    app.harness.wait_hidden()
+
+    # resumen de estadísticas desde la bandeja
+    app.menu("Estadísticas…")
+    kind, title, text = wait_for(lambda: app.dialogs)[0]
+    assert kind == "showinfo" and "Estadísticas" in title
+    assert "Botones mostrados: 2" in text
+    assert "Aceptados: 1   Descartados: 1" in text
+    assert "Veces en No molestar: 1" in text
+
+    # dashboard desde la bandeja
+    app.menu("Abrir dashboard…")
+    wait_for(lambda: app.opened, what="que se abra el dashboard")
+    assert app.opened[0] == app.files.dashboard.resolve().as_uri()
+    assert '"total_button_shows": 2' in app.files.dashboard.read_text(encoding="utf-8")
+
+    # exportar CSV desde la ventana de configuración
+    export = tmp_path / "export.csv"
+    monkeypatch.setattr(config_gui.filedialog, "asksaveasfilename", lambda **kw: str(export))
+    app.menu("Configuración…")
+    gui = app.config_window()
+    app.harness.run(lambda root: gui._stats_export_csv())
+    rows = list(csv.reader(export.open(encoding="utf-8")))
+    assert rows[0][:3] == ["date", "button_shows", "accepts"]
+    assert sum(int(r[1]) for r in rows[1:]) == 2
+
+
+def test_dnd_hotkey(make_app):
+    app = make_app()
+    app.smtc.add_session("Spotify.exe", PAUSED)
+    app.start()
+    press("ctrl", "alt", "shift", "f23")
+    wait_for(lambda: app.tray._shown[0] is TrayStatus.PAUSED, what="el No molestar del atajo")
+    assert app.tray._shown[1].mode is M.TIMED_15
+    press("ctrl", "alt", "shift", "f23")
+    wait_for(lambda: app.tray._shown[0] is TrayStatus.ACTIVE)
+
+
+# ---- 23.2: cambios de configuración -------------------------------------------------------
+def test_configuration_changes_from_the_window(make_app):
+    app = make_app()
+    app.smtc.add_session("Spotify.exe", PAUSED)
+    app.start()
+    press("ctrl", "alt", "shift", "f22")  # atajo de la configuración
+    gui = app.config_window()
+
+    def change(root):
+        gui._vars["animation_type"].set(ANIMATION_LABELS["fade"])
+        gui._vars["button_text"].set("▶ Seguir con la música")
+        gui.preview_animation()
+        return gui.save_and_apply()
+
+    assert app.harness.run(change)
+    saved = read_config(app.files.config)
+    assert saved.ui.animation.type == "fade"
+    assert saved.button_text == "▶ Seguir con la música"
+    # el botón lo aplica (en su hilo) en cuanto el bucle principal recibe la configuración
+    wait_for(lambda: app.harness.run(lambda root: app.button._animation.type == "fade"),
+             what="que el botón use la animación nueva")
+    assert app.button._text == "Seguir con la música"
+    assert app.harness.run(lambda root: gui._win is None)  # Guardar cierra la ventana
+
+
+def test_hand_edited_config_is_reloaded(make_app):
+    app = make_app()
+    app.start()
+    data = json.loads(app.files.config.read_text(encoding="utf-8"))
+    data["ui"]["button_position"] = "top_left"
+    data["hotkeys"]["dnd"] = ""
+    app.files.config.write_text(json.dumps(data), encoding="utf-8")
+    wait_for(lambda: app.harness.run(lambda root: app.button._position == "top_left"), 6,
+             "la recarga en caliente")
+    wait_for(lambda: "Configuración actualizada" in app.caplog.text)
+    # un config.json a medio editar no devuelve la app a los valores por defecto
+    app.files.config.write_text('{"ui": {"button_position": ', encoding="utf-8")
+    time.sleep(main.CONFIG_CHECK_SECONDS + 0.5)
+    assert app.harness.run(lambda root: app.button._position) == "top_left"
+    app.expect_error("config.json ilegible")
+
+
+# ---- 23.3: recuperación de errores --------------------------------------------------------
+def test_corrupt_config_is_backed_up_and_user_is_told(make_app):
+    broken = '{\n  "wait_seconds": 1,\n  "video_apps": ["chrome",]\n}\n'
+    app = make_app(broken)
+    app.start()
+    kind, title, text = wait_for(lambda: app.dialogs, what="el aviso al usuario")[0]
+    assert kind == "showwarning"
+    assert "línea 3" in text
+    backup = app.files.config.with_name("config.json.bak")
+    assert backup.read_text(encoding="utf-8") == broken
+    assert read_config(app.files.config) == Config()  # nuevo config.json por defecto
+    assert app.trays and app.tray._shown[0] is TrayStatus.ACTIVE  # la app funciona
+
+
+def test_media_controls_unavailable_at_startup(make_app, monkeypatch):
+    """SMTC no responde al arrancar: icono rojo, la app sigue y se recupera sola al reintentar."""
+    app = make_app()
+    smtc = app.smtc
+    attempts = []
+
+    async def flaky_request():
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise OSError("RPC server unavailable")
+        return smtc
+
+    monkeypatch.setattr(media, "Manager", SimpleNamespace(request_async=flaky_request))
+    monkeypatch.setattr(main, "WATCHER_RETRY_SECONDS", 0.5)
+    spotify = smtc.add_session("Spotify.exe", PLAYING)
+    chrome = smtc.add_session("chrome.exe", PAUSED)
+    app.thread.start()
+    wait_for(lambda: app.trays and app.tray._shown and app.tray._shown[0] is TrayStatus.ERROR,
+             what="el icono rojo")
+    wait_for(lambda: app.tray._shown[0] is TrayStatus.ACTIVE, what="la recuperación")
+    app.harness = UITestHarness(app.button)
+    chrome.set_status(PLAYING)
+    wait_for(lambda: spotify.status == PAUSED, what="que funcione tras recuperarse")
+    app.expect_error("No se pudo acceder a los controles multimedia")
+
+
+def test_hotkey_taken_by_another_program(make_app):
+    other = HotkeyManager()  # "otro programa" que ya tiene el atajo de la configuración
+    assert other.start({HOTKEYS["config"]: lambda: None}) == {HOTKEYS["config"]: True}
+    try:
+        app = make_app()
+        app.start()
+        title, message = wait_for(lambda: app.notices, what="el aviso del atajo")[0]
+        assert title == "Atajo no disponible"
+        assert "Ctrl+Alt+Shift+F22" in message
+    finally:
+        other.stop()
+
+
+def test_second_copy_is_refused():
+    first = main.acquire_single_instance()  # None si ya corre la app de verdad en este PC
+    try:
+        assert main.acquire_single_instance() is None
+    finally:
+        if first is not None:
+            ctypes.windll.kernel32.CloseHandle(first)
