@@ -8,8 +8,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from hypothesis import strategies as st
 
 from config import (ANIMATION_TYPES, BUTTON_POSITIONS, HOTKEY_DND_MODES, LOG_LEVELS,
-                    MAX_DURATION_MS, MIN_DURATION_MS, AnimationSettings, Config, HotkeySettings,
-                    StatisticsSettings, UISettings)
+                    MAX_BUTTON_TEXT, MAX_DURATION_MS, MIN_DURATION_MS, AnimationSettings, Config,
+                    HotkeySettings, StatisticsSettings, UISettings, clean_button_text)
 
 positive = st.floats(min_value=1e-3, max_value=1e6, allow_nan=False, allow_infinity=False)
 app_id = st.text(alphabet=string.ascii_lowercase + string.digits + "._-!", min_size=1,
@@ -33,9 +33,9 @@ configs = st.builds(
     debounce_seconds=positive,
     button_timeout_seconds=positive,
     poll_seconds=positive,
-    video_apps=st.lists(app_id, min_size=1, max_size=5).map(tuple),
+    video_apps=st.lists(app_id, min_size=1, max_size=5, unique=True).map(tuple),
     spotify_app=app_id,
-    button_text=st.text(),
+    button_text=st.text(max_size=MAX_BUTTON_TEXT).filter(clean_button_text),
     ui=st.builds(UISettings, button_position=st.sampled_from(BUTTON_POSITIONS),
                  animation=animations),
     statistics=st.builds(StatisticsSettings, enabled=st.booleans(),

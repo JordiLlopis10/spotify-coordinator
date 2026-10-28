@@ -531,91 +531,100 @@ The implementation uses Python with type hints throughout, maintaining consisten
       estadísticas 99 %, ui 89 %, config_gui 93 %, bandeja 92 %.
       main.py 21 % (pegamento con Tk/winrt/pystray reales; tarea 23).
 
-- [ ] 19. Implement thread safety measures
-  - [ ] 19.1 Ensure StatisticsManager uses thread-safe queue
+- [x] 19. Implement thread safety measures
+  - [x] 19.1 Ensure StatisticsManager uses thread-safe queue
     - Use queue.Queue for event logging
     - Process queue in background thread
     - Make log_event() callable from any thread
     - _Requirements: 17.1_
   
-  - [ ] 19.2 Ensure SystemTrayIcon updates are thread-safe
+  - [x] 19.2 Ensure SystemTrayIcon updates are thread-safe
     - Use locks or queues for status updates from other threads
     - Ensure pystray methods are called from pystray thread only
+    - Hecho: cola + WM_USER+50 a la ventana de pystray; con el menú abierto no se
+      reconstruye (antes update_menu() desde el hilo de refresco destruía el visible).
     - _Requirements: 17.2_
   
-  - [ ] 19.3 Ensure ConfigGUI updates are coordinated
+  - [x] 19.3 Ensure ConfigGUI updates are coordinated
     - Use locks for configuration updates
     - Ensure Tkinter methods are called from Tkinter thread only
     - _Requirements: 17.3_
   
-  - [ ] 19.4 Ensure AnimationManager updates are on UI thread
+  - [x] 19.4 Ensure AnimationManager updates are on UI thread
     - Use window.after() to schedule updates on Tkinter thread
     - Use queues to pass animation requests from other threads
     - _Requirements: 17.4_
   
-  - [ ]* 19.5 Write unit tests for thread safety
+  - [x]* 19.5 Write unit tests for thread safety
     - Test concurrent event logging from multiple threads
     - Test concurrent status updates to tray icon
     - Test concurrent configuration updates
     - Use threading.Thread to spawn test threads
     - _Requirements: 17.1, 17.2, 17.3, 17.4, 17.5_
 
-- [ ] 20. Implement performance optimizations
-  - [ ] 20.1 Implement lazy loading for ConfigGUI
+- [x] 20. Implement performance optimizations
+  - [x] 20.1 Implement lazy loading for ConfigGUI
     - Only create ConfigGUI instance when user opens it
     - Destroy ConfigGUI when closed to free memory
     - _Requirements: 23.1, 23.2_
   
-  - [ ] 20.2 Implement lazy generation for statistics dashboard
+  - [x] 20.2 Implement lazy generation for statistics dashboard
     - Only generate HTML dashboard when user requests it
     - Cache generated dashboard for session
+    - Hecho: se regenera solo si cambian events.json (mtime/tamaño), el día o el periodo.
     - _Requirements: 23.3_
   
-  - [ ] 20.3 Implement icon caching for SystemTrayIcon
+  - [x] 20.3 Implement icon caching for SystemTrayIcon
     - Generate icon images once at startup
     - Reuse cached images for status updates
     - _Requirements: 23.4_
   
-  - [ ] 20.4 Verify resource usage meets targets
+  - [x] 20.4 Verify resource usage meets targets
     - Monitor CPU usage during idle (should be <0.1%)
     - Monitor memory usage (tray icon ~5MB)
     - Monitor database growth (should be ~1MB/month with cleanup)
     - Monitor animation frame rate (should achieve 60 FPS)
+    - Medido: CPU en reposo 0,54 % de un núcleo = 0,045 % del total; ~31 MB privados;
+      events.json ~100 B/evento (cientos de KB/mes, tope por retención de 90 días);
+      animación 44-56 FPS → 62 FPS con timeBeginPeriod(1) durante la animación.
     - _Requirements: 22.1, 22.2, 22.3, 22.4_
 
-- [ ] 21. Implement data privacy and security measures
-  - [ ] 21.1 Ensure statistics data is stored locally only
+- [x] 21. Implement data privacy and security measures
+  - [x] 21.1 Ensure statistics data is stored locally only
     - Verify no network transmission of statistics data
     - Add documentation about local storage
     - _Requirements: 24.1_
   
-  - [ ] 21.2 Ensure statistics contain only non-sensitive data
+  - [x] 21.2 Ensure statistics contain only non-sensitive data
     - Review all logged metadata
     - Ensure only video app names, decision times, timestamps are logged
     - No passwords, tokens, or personal information
     - _Requirements: 11.4, 11.5, 24.2_
   
-  - [ ] 21.3 Add input validation and sanitization
+  - [x] 21.3 Add input validation and sanitization
     - Validate all file paths to prevent directory traversal
     - Sanitize app ID lists to prevent injection
+    - Hecho: clean_app_id/clean_button_text (una línea, longitud máxima); los app id que
+      llegan de otras apps se escapan en el log. Rutas fijas junto a la app.
     - Use atomic writes for all file operations
     - _Requirements: 24.3, 24.4, 24.5_
 
-- [ ] 22. Ensure backward compatibility
-  - [ ] 22.1 Test with old config.json files
+- [x] 22. Ensure backward compatibility
+  - [x] 22.1 Test with old config.json files
     - Load config.json without new fields
     - Verify new fields are added with defaults
     - Verify existing fields are preserved
     - _Requirements: 25.1, 25.2_
   
-  - [ ] 22.2 Verify existing functionality unchanged
+  - [x] 22.2 Verify existing functionality unchanged
     - Test basic button show/hide flow
     - Test Spotify pause/resume
     - Test video detection
     - Verify no regressions in core features
+    - Hecho: los tests originales de main (controller, UI) pasan sin cambios.
     - _Requirements: 25.2, 25.4_
   
-  - [ ]* 22.3 Write integration tests for backward compatibility
+  - [x]* 22.3 Write integration tests for backward compatibility
     - Test loading old config format
     - Test migration to new config format
     - Test existing features work with enhanced config

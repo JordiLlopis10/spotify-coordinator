@@ -23,8 +23,9 @@ from PIL import ImageTk
 import ui
 from animation_manager import AnimationManager, corner_position, slide_offset
 from config import (ANIMATION_TYPES, BUTTON_POSITIONS, CONFIG_PATH, HOTKEY_DND_MODES, LOG_LEVELS,
-                    MAX_DURATION_MS, MIN_DURATION_MS, AnimationSettings, Config, HotkeySettings,
-                    StatisticsSettings, UISettings, load_config, save_config)
+                    MAX_BUTTON_TEXT, MAX_DURATION_MS, MIN_DURATION_MS, AnimationSettings, Config,
+                    HotkeySettings, StatisticsSettings, UISettings, clean_app_id,
+                    clean_button_text, load_config, save_config)
 from hotkeys import normalize_hotkey
 from statistics_manager import StatisticsManager, format_summary
 
@@ -147,15 +148,21 @@ def config_from_form(form: dict[str, Any]) -> tuple[Config | None, dict[str, str
         return form[key]
 
     seconds = {key: positive(key) for key in SECONDS_FIELDS}
-    apps = list(dict.fromkeys(a.strip().lower() for a in form["video_apps"] if a.strip()))
-    if not apps:
+    apps = [clean_app_id(str(a)) for a in form["video_apps"] if str(a).strip()]
+    if None in apps:
+        errors["video_apps"] = "Hay un nombre no válido (una línea, sin tabuladores)"
+    elif not apps:
         errors["video_apps"] = "Añade al menos una app de vídeo"
-    spotify = str(form["spotify_app"]).strip().lower()
-    if not spotify:
-        errors["spotify_app"] = "No puede estar vacío"
+    apps = list(dict.fromkeys(apps))
+    spotify = clean_app_id(str(form["spotify_app"]))
+    if spotify is None:
+        errors["spotify_app"] = ("No puede estar vacío" if not str(form["spotify_app"]).strip()
+                                 else "Nombre no válido (una línea, sin tabuladores)")
     text = str(form["button_text"])
     if not text.strip():
         errors["button_text"] = "No puede estar vacío"
+    elif clean_button_text(text) is None:
+        errors["button_text"] = f"Una sola línea, de hasta {MAX_BUTTON_TEXT} caracteres"
     kind = choice("animation_type", ANIMATION_TYPES)
     duration = integer("animation_duration_ms", MIN_DURATION_MS, MAX_DURATION_MS)
     position = choice("button_position", BUTTON_POSITIONS)

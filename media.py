@@ -70,6 +70,11 @@ def firefox_aliases() -> dict[str, str]:
     return found
 
 
+def printable(text: str) -> str:
+    """Para el log: los app id los pone cada app y podrían traer saltos de línea."""
+    return text if text.isprintable() else text.encode("unicode_escape").decode("ascii")
+
+
 def _state(session: Session | None) -> str:
     if session is None:
         return NONE
@@ -183,9 +188,9 @@ class MediaWatcher:
             if app not in ids:
                 del self._tokens[app]
         for app in ids - self._known_ids:
-            log.info("Sesión multimedia detectada: %s", app)
+            log.info("Sesión multimedia detectada: %s", printable(app))
         for app in self._known_ids - ids:
-            log.info("Sesión multimedia cerrada: %s", app)
+            log.info("Sesión multimedia cerrada: %s", printable(app))
         self._known_ids = ids
 
     def refresh(self) -> None:

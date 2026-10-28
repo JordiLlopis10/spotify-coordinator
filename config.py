@@ -24,6 +24,32 @@ LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 HOTKEY_DND_MODES = ("session", "timed_15", "timed_30", "timed_60")  # valores de DoNotDisturbMode
 MIN_DURATION_MS = 100
 MAX_DURATION_MS = 2000
+MAX_APP_ID = 256        # los app id reales rondan los 50 caracteres
+MAX_BUTTON_TEXT = 60
+
+
+def clean_app_id(text: Any) -> str | None:
+    """App id normalizado (minúsculas, sin espacios alrededor) o None si no vale.
+
+    No valen: vacío, más de MAX_APP_ID caracteres o caracteres de control (un salto de línea
+    permitiría escribir líneas falsas en el log).
+    """
+    if not isinstance(text, str):
+        return None
+    app = text.strip().lower()
+    if not app or len(app) > MAX_APP_ID or not app.isprintable():
+        return None
+    return app
+
+
+def clean_button_text(text: Any) -> str | None:
+    """Texto del botón o None si no vale: vacío, demasiado largo o con saltos de línea
+    o tabuladores (el botón es de una sola línea)."""
+    if not isinstance(text, str) or not text.strip():
+        return None
+    if len(text) > MAX_BUTTON_TEXT or not text.isprintable():
+        return None
+    return text
 
 
 @dataclass(frozen=True)
@@ -135,22 +161,22 @@ class Config:
 
         if "video_apps" in values:
             apps = values["video_apps"]
-            if (not isinstance(apps, list) or not apps
-                    or not all(isinstance(a, str) and a.strip() for a in apps)):
-                log.error("video_apps debe ser una lista no vacía de textos; "
-                          "uso el valor por defecto")
-                del values["video_apps"]
+            cleaned = [clean_app_id(a) for a in apps] if isinstance(apps, list) else []
+            if not cleaned or None in cleaned:
+                _drop(values, "video_apps", "", "una lista no vacía de app ids (textos de una "
+                      f"línea, de hasta {MAX_APP_ID} caracteres)")
             else:
-                values["video_apps"] = tuple(a.strip().lower() for a in apps)
+                values["video_apps"] = tuple(dict.fromkeys(cleaned))
         if "spotify_app" in values:
-            app = str(values["spotify_app"]).strip().lower()
-            if app:
-                values["spotify_app"] = app
+            app = clean_app_id(values["spotify_app"])
+            if app is None:
+                _drop(values, "spotify_app", "", "un app id (texto de una línea no vacío)")
             else:
-                log.error("spotify_app no puede estar vacío; uso el valor por defecto")
-                del values["spotify_app"]
-        if "button_text" in values and not isinstance(values["button_text"], str):
-            _drop(values, "button_text", "", "un texto")
+                values["spotify_app"] = app
+        if "button_text" in values:
+            if clean_button_text(values["button_text"]) is None:
+                _drop(values, "button_text", "",
+                      f"un texto de una línea de hasta {MAX_BUTTON_TEXT} caracteres")
 
         for key in ("wait_seconds", "debounce_seconds", "button_timeout_seconds", "poll_seconds"):
             if key in values:

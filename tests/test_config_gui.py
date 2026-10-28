@@ -43,6 +43,8 @@ def form(**changes):
     ("animation_duration_ms", "300.5"), ("retention_days", "0"), ("retention_days", "x"),
     ("button_position", "middle"), ("animation_type", "spin"), ("log_level", "TRACE"),
     ("video_apps", []), ("video_apps", ["  "]), ("spotify_app", " "), ("button_text", "  "),
+    ("video_apps", ["chrome", "fake\nINFO línea falsa"]), ("spotify_app", "spo\ttify"),
+    ("button_text", "Reanudar\nSpotify"), ("button_text", "x" * 61),
     ("hotkey_config", "s"), ("hotkey_dnd", "ctrl+alt+s"), ("hotkey_dnd", "ctrl+alt+ñ"),
     ("hotkey_dnd_mode", "timed_custom"),
 ])

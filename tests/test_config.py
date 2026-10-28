@@ -6,6 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 from strategies import configs
@@ -149,6 +150,27 @@ def test_empty_or_blank_video_apps_rejected():
     assert Config.from_dict({"video_apps": []}).video_apps == Config.video_apps
     assert Config.from_dict({"video_apps": ["chrome", " "]}).video_apps == Config.video_apps
     assert Config.from_dict({"spotify_app": "  "}).spotify_app == "spotify"
+
+
+@pytest.mark.parametrize("raw, field", [
+    ({"video_apps": ["chrome", "evil\nINFO main: línea falsa"]}, "video_apps"),
+    ({"video_apps": ["x" * 257]}, "video_apps"),
+    ({"video_apps": ["chrome", 3]}, "video_apps"),
+    ({"spotify_app": "spo\ttify"}, "spotify_app"),
+    ({"spotify_app": ["spotify"]}, "spotify_app"),
+    ({"button_text": "Reanudar\nSpotify"}, "button_text"),
+    ({"button_text": "x" * 61}, "button_text"),
+    ({"button_text": ""}, "button_text"),
+])
+def test_unsafe_texts_fall_back_to_defaults(raw, field):
+    assert getattr(Config.from_dict(raw), field) == getattr(Config(), field)
+
+
+def test_app_ids_are_normalised_and_deduplicated():
+    cfg = Config.from_dict({"video_apps": [" Chrome ", "chrome", "MSEdge"], "spotify_app": "Spotify"})
+    assert cfg.video_apps == ("chrome", "msedge")
+    assert cfg.spotify_app == "spotify"
+    assert Config.from_dict({"button_text": "▶ Música 🎵"}).button_text == "▶ Música 🎵"
 
 
 def test_unknown_keys_warned(caplog):

@@ -89,22 +89,30 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
   cerrada), no al pausar; si no, se apagaría justo cuando aparece el botón.
 - `animation_manager.py` — `AnimationManager`: show/hide con fade/slide/fade_slide, ease-out,
   `after()` cada 16 ms, reloj inyectable. Cancelar deja la ventana en el estado final.
+  Durante la animación pide `timeBeginPeriod(1)` (y lo devuelve siempre al acabar/cancelar/
+  cerrarse): con el temporizador de serie (15,6 ms) after(16) esperaba 31 ms → ~50 FPS a tirones;
+  así 62 FPS medidos.
   Verificado con Tk real: `-alpha` convive con `-transparentcolor` y `geometry("+-100+50")` vale.
 - `statistics_manager.py` — `StatisticsManager`: `events.json` (JSON Lines) es la fuente de verdad;
   `stats.db` se recalcula entero (idempotente; corrupta → `.corrupt` y se recrea). Solo metadata
-  `video_app`/`decision_time`/`mode`. `start()/stop()` del hilo de lotes; CSV y dashboard HTML.
+  `video_app`/`decision_time`/`mode`. `start()/stop()` del hilo de lotes; CSV y dashboard HTML
+  (no se regenera si events.json, el día y el periodo no cambiaron).
 - `storage.py` — `atomic_write_text()` (temporal + `os.replace`), para todo fichero que se reescribe.
 - `system_tray.py` — `SystemTrayIcon` (pystray en hilo propio + hilo de refresco cada 15 s):
   icono verde/amarillo/rojo, tooltip con minutos restantes, menú (estado, reanudar, No molestar,
   configuración, estadísticas, salir). Escucha al DND con `add_listener`. `set_error()` = rojo.
   Los callbacks llegan en el hilo de pystray: lo que abra Tk debe pasar al hilo de Tk.
+  Icono/tooltip/menú/notificaciones se aplican SIEMPRE en el hilo de pystray: se encolan y se le
+  avisa con `WM_APPLY` (WM_USER+50, registrado en `icon._message_handlers`, API interna de
+  pystray 0.19.5). Con el menú abierto (`menu_open()`, GetGUIThreadInfo) no se reconstruye
+  (pystray destruiría el visible) y el hilo de refresco reintenta en 1 s.
 - `config_gui.py` — `ConfigGUI` (Toplevel ttk, 6 pestañas, validación en vivo, vista previa de la
   animación con la píldora real). `form_from_config`/`config_from_form` son puras. Guardar =
   escribe + `on_apply` + cierra; Aplicar = igual sin cerrar. `python config_gui.py` la abre sola.
 - `hotkeys.py` — `HotkeyManager` (RegisterHotKey en un hilo con su bucle de mensajes);
   `normalize_hotkey("Alt+Ctrl+S")` → `"ctrl+alt+s"`, `format_hotkey()` para mostrarlo.
 - `dnd_dialogs.py` — diálogos de "Otra duración…" (minutos) y "Hasta las…" (acepta 18:30, 9.05, 18h).
-- Plan y estado por tareas en `.kiro/specs/enhanced-features-pack/tasks.md` (fases 1-7 hechas).
+- Plan y estado por tareas en `.kiro/specs/enhanced-features-pack/tasks.md` (fases 1-8 hechas).
   Pendiente pedido por el usuario: rediseño del dashboard (tarea 25), futurista pero claro.
 - Relojes: `Controller` usa `time.monotonic()`; DND y estadísticas usan `time.time()` (se persisten).
 - `install_startup.py` — acceso directo en Startup (`--remove` para quitarlo).
@@ -122,14 +130,15 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
   del equipo (marca `visual`: abre el botón arriba a la derecha un momento). Referencias en
   `tests/visual/` (sin referencia se guarda y el test se salta; `UPDATE_VISUAL=1` las regenera;
   si falla, la captura queda en `tests/visual/failed/`). `conftest.py`: perfiles de hypothesis
-  (`HYPOTHESIS_PROFILE=thorough` = 1000 ejemplos).
+  (`HYPOTHESIS_PROFILE=thorough` = 1000 ejemplos). `test_thread_safety.py` (pystray real, menú
+  emergente real, Property 9), `test_privacy.py`, `test_backward_compat.py` (config.json de main).
 
 Flujo: eventos WinRT (otros hilos) → `call_soon_threadsafe` → `MediaWatcher.refresh()` →
 `Controller.update(snapshot, now)` → `Actions` (ui.show/hide, pause/play Spotify).
 
 ## Comandos
 ```powershell
-.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 371 a 28/10/2026)
+.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 443 a 28/10/2026)
 .\.venv\Scripts\python -m pytest -q -m "not visual"   # sin abrir ventanas
 .\.venv\Scripts\python -m pytest -q --cov    # cobertura (.coveragerc)
 .\run.bat --debug                            # ejecutar con logs detallados
@@ -146,6 +155,11 @@ Para parar la copia en marcha: bandeja → Salir. Si no hay bandeja: `Get-Proces
   Con wait=1 y debounce=1 una pausa de ~1 s ya muestra el botón; ajustar en `config.json` si molesta.
 - El botón solo se ofrece si Spotify está en **pausa** (no si ya suena).
 - El app id de Firefox (instalador normal) es un hash; se reconoce con su alias del registro.
+- `config.py`: `clean_app_id()` / `clean_button_text()` = una línea (isprintable), sin vacíos,
+  máx. 256 / 60 caracteres; config.json y la ventana usan las mismas reglas.
+- Consumo en reposo medido (28/10/2026): 0,54 % de un núcleo (0,045 % del total, 12 núcleos),
+  ~31 MB privados. El 70 % es el sondeo de la cola de Tk cada 100 ms; hacerlo por eventos exigiría
+  llamar a Tk desde otros hilos, así que se deja.
 - `Config()` tiene `wait_seconds=5` por defecto en código; `config.json` lo fija a 1. Los tests usan el
   valor por defecto del código (5).
 - El shell de PowerShell es DPI-unaware: para capturas/clics por coordenadas llamar antes a

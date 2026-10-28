@@ -45,6 +45,19 @@ Widgets, Outlook...). Firefox instalado con el instalador normal se presenta con
 (p. ej. `308046B0AF4A39CB`) que se lee del registro, así que `firefox` basta. Para otra app,
 copia a `video_apps` su nombre (`vlc`) o el app id tal como sale en el log.
 
+## Privacidad
+
+- Todo se guarda en la carpeta de la app: `config.json`, `dnd_state.json`, `events.json`,
+  `stats.db`, `spotify_coordinator.log` y `estadisticas.html`. La app no se conecta a internet.
+- Las estadísticas solo guardan la hora de cada evento, qué app de vídeo era (`chrome`), cuánto
+  tardaste en decidir y el modo de No molestar. Nada de títulos de vídeos ni de canciones (la
+  canción se muestra en el botón pero no se guarda ni se escribe en el log).
+- `estadisticas.html` lleva los datos dentro; lo único que descarga el navegador es la librería
+  de gráficos Chart.js. Desactivar estadísticas: Configuración → Estadísticas (lo ya guardado
+  se conserva). Para borrarlo todo: cierra la app y elimina `events.json` y `stats.db`.
+- Los textos de `config.json` se validan: app ids y texto del botón de una sola línea (un salto
+  de línea podría escribir líneas falsas en el log); si no valen, se usa el valor por defecto.
+
 ## Notas
 
 - Con varias pestañas reproduciendo, se usa la sesión "actual" que indica Windows.
