@@ -14,3 +14,4 @@ stats.db
 stats.db.corrupt
 *.tmp
 estadisticas.html
+config.json.bak

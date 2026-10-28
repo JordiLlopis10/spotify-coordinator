@@ -183,13 +183,48 @@ def read_config(path: Path = CONFIG_PATH) -> Config | None:
     aplicación a los valores por defecto.
     """
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw = json.loads(path.read_text(encoding="utf-8-sig"))  # -sig: admite BOM (Bloc de notas)
     except FileNotFoundError:
         return None
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:  # JSONDecodeError y UnicodeDecodeError son ValueError
         log.error("%s ilegible (%s)", path.name, exc)
         return None
     return Config.from_dict(raw)
+
+
+def load_config_or_recover(path: Path = CONFIG_PATH) -> tuple[Config, str | None]:
+    """Al arrancar: si config.json está dañado (no es JSON o no es un objeto), lo copia a
+    config.json.bak, escribe uno nuevo con los valores por defecto y devuelve un aviso
+    para el usuario. Devuelve (config, aviso o None)."""
+    if not path.exists():
+        log.warning("No existe %s; uso valores por defecto", path.name)
+        return Config(), None
+    try:
+        data = path.read_bytes()
+    except OSError as exc:  # p. ej. bloqueado: no se toca el fichero
+        log.error("No se pudo leer %s (%s); uso valores por defecto", path.name, exc)
+        return Config(), None
+    try:
+        raw = json.loads(data.decode("utf-8-sig"))
+        if not isinstance(raw, dict):
+            raise ValueError("el contenido no es un objeto JSON {...}")
+    except ValueError as exc:
+        where = (f" (línea {exc.lineno}, columna {exc.colno})"
+                 if isinstance(exc, json.JSONDecodeError) else "")
+        log.error("%s dañado%s: %s", path.name, where, exc)
+        backup = path.with_name(path.name + ".bak")
+        try:
+            backup.write_bytes(data)
+            save_config(Config(), path)
+        except OSError as write_exc:
+            log.error("No se pudo reparar %s: %s", path.name, write_exc)
+            return Config(), (f"{path.name} está dañado{where} y no se pudo reparar "
+                              f"({write_exc}). Se usan los valores por defecto.")
+        log.warning("Copia del dañado en %s; %s nuevo con valores por defecto",
+                    backup.name, path.name)
+        return Config(), (f"{path.name} estaba dañado{where}.\n\nSe ha guardado una copia en "
+                          f"{backup.name} y se ha creado uno nuevo con los valores por defecto.")
+    return Config.from_dict(raw), None
 
 
 def load_config(path: Path = CONFIG_PATH) -> Config:

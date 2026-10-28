@@ -6,13 +6,14 @@ import ctypes
 import logging
 import logging.handlers
 import sys
+import threading
 import time
 import tkinter as tk
 import webbrowser
 from pathlib import Path
 from tkinter import messagebox
 
-from config import CONFIG_PATH, Config, load_config, read_config
+from config import CONFIG_PATH, Config, load_config_or_recover, read_config
 from config_gui import ConfigGUI
 from controller import Actions, Controller
 from dnd_dialogs import ASK, PRESETS, ask_and_enable
@@ -26,6 +27,7 @@ from ui import ButtonUI
 
 TICK_SECONDS = 0.25
 CONFIG_CHECK_SECONDS = 2.0  # cada cuánto se mira si config.json cambió (edición a mano)
+WATCHER_RETRY_SECONDS = 10.0  # reintento si SMTC no responde al arrancar
 SUMMARY_DAYS = 30
 LOG_FILE = Path(__file__).with_name("spotify_coordinator.log")
 DASHBOARD_FILE = Path(__file__).with_name("estadisticas.html")
@@ -43,6 +45,27 @@ def setup_logging() -> None:
     handler.setFormatter(fmt)
     logging.basicConfig(level=logging.DEBUG if "--debug" in sys.argv else logging.INFO,
                         handlers=[handler])
+
+
+def install_excepthooks() -> None:
+    """Errores no capturados al log: con pythonw no hay consola y se perderían."""
+    log = logging.getLogger("main")
+
+    def main_hook(kind, value, tb) -> None:
+        if issubclass(kind, KeyboardInterrupt):
+            sys.__excepthook__(kind, value, tb)
+            return
+        log.critical("Error no capturado", exc_info=(kind, value, tb))
+
+    def thread_hook(args: threading.ExceptHookArgs) -> None:
+        if args.exc_type is SystemExit:
+            return
+        name = args.thread.name if args.thread else "?"
+        log.error("Error no capturado en el hilo %s", name,
+                  exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
+
+    sys.excepthook = main_hook
+    threading.excepthook = thread_hook
 
 
 def apply_log_level(cfg: Config) -> None:
@@ -66,7 +89,7 @@ def _config_mtime() -> int | None:
 
 
 async def amain() -> None:
-    cfg = load_config()
+    cfg, config_notice = load_config_or_recover()
     apply_log_level(cfg)
     log = logging.getLogger("main")
     loop = asyncio.get_running_loop()
@@ -224,13 +247,28 @@ async def amain() -> None:
         video_ended=dnd.on_video_stopped,
     ), is_dnd_active=lambda: dnd.is_active(time.time()))
 
+    async def start_watcher() -> bool:
+        """Conecta con SMTC. Si falla, icono rojo y se reintenta desde el bucle."""
+        try:
+            await watcher.start()
+        except (OSError, RuntimeError) as exc:
+            log.error("No se pudo acceder a los controles multimedia de Windows (%s); "
+                      "reintento en %.0f s", exc, WATCHER_RETRY_SECONDS)
+            set_error("No se puede acceder a los controles multimedia de Windows")
+            return False
+        set_error(None)
+        return True
+
     try:
         ui.start()
+        if config_notice:
+            ui.call(lambda root: messagebox.showwarning(APP_NAME, config_notice, parent=root))
         stats.start()
         if cfg.system_tray:
             tray = start_tray(cfg)
         register_hotkeys(cfg)
-        await watcher.start()
+        watcher_ready = await start_watcher()
+        next_watcher_retry = time.monotonic() + WATCHER_RETRY_SECONDS
         log.info("Vigilando sesiones multimedia (vídeo: %s | música: %s). Para salir: "
                  "bandeja → Salir, o Ctrl+C con consola.",
                  "/".join(cfg.video_apps), cfg.spotify_app)
@@ -240,6 +278,9 @@ async def amain() -> None:
         config_mtime = _config_mtime()
         while not stopping.is_set():
             now = time.monotonic()
+            if not watcher_ready and now >= next_watcher_retry:
+                watcher_ready = await start_watcher()
+                next_watcher_retry = now + WATCHER_RETRY_SECONDS
             if now >= next_poll:  # respaldo por si algún evento se pierde
                 watcher.refresh()
                 next_poll = now + cfg.poll_seconds
@@ -268,13 +309,18 @@ async def amain() -> None:
 
 def main() -> int:
     setup_logging()
+    install_excepthooks()
+    log = logging.getLogger("main")
     if acquire_single_instance() is None:
-        logging.getLogger("main").error("Ya hay otra instancia en ejecución.")
+        log.error("Ya hay otra instancia en ejecución.")
         return 1
     try:
         asyncio.run(amain())
     except KeyboardInterrupt:
-        logging.getLogger("main").info("Saliendo.")
+        log.info("Saliendo.")
+    except Exception:
+        log.critical("Error inesperado: la aplicación se cierra", exc_info=True)
+        return 1
     return 0
 
 

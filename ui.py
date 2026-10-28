@@ -143,6 +143,9 @@ class ButtonUI:
             pass
         root = tk.Tk()
         root.withdraw()
+        # Por defecto Tk escribe los errores de callbacks en stderr, que con pythonw no existe.
+        root.report_callback_exception = lambda kind, value, tb: log.error(
+            "Error en la interfaz", exc_info=(kind, value, tb))
         root.overrideredirect(True)
         root.attributes("-topmost", True)
         root.configure(bg=KEY)

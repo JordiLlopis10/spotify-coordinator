@@ -217,3 +217,61 @@ def test_read_config_distinguishes_broken_file(tmp_path):
     assert load_config(path) == Config()
     path.write_text('{"wait_seconds": 3}', encoding="utf-8")
     assert read_config(path).wait_seconds == 3.0
+
+
+# ---- recuperación de un config.json dañado (tarea 16.2) ---------------------------------
+from config import load_config_or_recover  # noqa: E402
+
+
+def test_recover_broken_json(tmp_path):
+    path = tmp_path / "config.json"
+    broken = '{\n  "wait_seconds": 1,\n  "video_apps": ["chrome",]\n}'
+    path.write_text(broken, encoding="utf-8")
+    cfg, notice = load_config_or_recover(path)
+    assert cfg == Config()
+    assert "línea 3" in notice and "config.json.bak" in notice
+    assert (tmp_path / "config.json.bak").read_text(encoding="utf-8") == broken
+    assert load_config(path) == Config()  # el nuevo es válido
+    assert load_config_or_recover(path) == (Config(), None)
+
+
+def test_recover_non_object_and_bad_encoding(tmp_path):
+    path = tmp_path / "config.json"
+    path.write_text("[1, 2]", encoding="utf-8")
+    assert load_config_or_recover(path)[1] is not None
+    path.write_bytes(b'{"button_text": "\xff\xfe"}')  # no es UTF-8
+    cfg, notice = load_config_or_recover(path)
+    assert cfg == Config() and notice is not None
+    assert (tmp_path / "config.json.bak").read_bytes() == b'{"button_text": "\xff\xfe"}'
+
+
+def test_bom_is_not_damage(tmp_path):
+    """El Bloc de notas puede guardar con BOM: no debe tratarse como fichero dañado."""
+    path = tmp_path / "config.json"
+    path.write_bytes(b"\xef\xbb\xbf" + b'{"wait_seconds": 2}')
+    assert load_config_or_recover(path) == (Config(wait_seconds=2.0), None)
+    assert read_config(path) == Config(wait_seconds=2.0)
+    assert not (tmp_path / "config.json.bak").exists()
+
+
+def test_recover_reports_when_it_cannot_repair(tmp_path, monkeypatch):
+    import config as config_module
+
+    path = tmp_path / "config.json"
+    path.write_text("{ roto", encoding="utf-8")
+
+    def denied(cfg, p):
+        raise PermissionError("acceso denegado")
+
+    monkeypatch.setattr(config_module, "save_config", denied)
+    cfg, notice = load_config_or_recover(path)
+    assert cfg == Config()
+    assert "no se pudo reparar" in notice
+
+
+def test_valid_file_and_missing_file_need_no_notice(tmp_path):
+    path = tmp_path / "config.json"
+    assert load_config_or_recover(path) == (Config(), None)
+    assert not path.exists()  # no se inventa uno
+    path.write_text('{"wait_seconds": 1}', encoding="utf-8")
+    assert load_config_or_recover(path) == (Config(wait_seconds=1.0), None)

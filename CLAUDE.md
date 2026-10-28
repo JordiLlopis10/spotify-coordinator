@@ -63,10 +63,18 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
   `reconfigure()` aplica una Config nueva a todos los componentes. Lo que llega de otros hilos
   (bandeja, atajos) pasa al hilo de Tk con `ui.call()` o al de asyncio con `call_soon_threadsafe`.
   "Salir" de la bandeja → `stopping` → `finally` para atajos, bandeja, watcher, Tk y estadísticas.
+  `install_excepthooks()`: errores no capturados (principal y otros hilos) al log; Tk también
+  (`report_callback_exception`). Con pythonw no hay stderr y se perderían.
+  Si SMTC no responde al arrancar: icono rojo y reintento cada 10 s (la app no se cae).
 - `config.py` / `config.json` — configuración `frozen` con secciones `ui` (posición, `animation`),
+  `hotkeys`,
   `statistics`, más `system_tray`, `show_notifications`, `log_level`. `Config.from_dict()` valida
   campo a campo: lo que falte o sea inválido toma el valor por defecto (config antiguo sigue valiendo).
   `to_dict()` para escribir JSON. `log_level` se aplica en `main.py` salvo con `--debug`.
+  Al arrancar, `load_config_or_recover()`: si config.json no es JSON (o no es un objeto) lo copia a
+  `config.json.bak`, escribe uno nuevo por defecto y avisa con línea/columna. Se lee con
+  `utf-8-sig`: un BOM (Bloc de notas) **no** cuenta como dañado. `read_config()` (recarga en
+  caliente) devuelve None si está roto y no repara nada (puede estar a medio editar).
 - `dnd_state.py` — modelo "No molestar": `DoNotDisturbMode`, `DoNotDisturbState` (`start()`,
   `is_expired()`, `to_dict/from_dict`). Usa `time.time()` (se persiste), no `monotonic`.
 - `dnd_manager.py` — `DoNotDisturbManager`: enable/disable/is_active (caduca de forma perezosa),
@@ -92,7 +100,8 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
 - `hotkeys.py` — `HotkeyManager` (RegisterHotKey en un hilo con su bucle de mensajes);
   `normalize_hotkey("Alt+Ctrl+S")` → `"ctrl+alt+s"`, `format_hotkey()` para mostrarlo.
 - `dnd_dialogs.py` — diálogos de "Otra duración…" (minutos) y "Hasta las…" (acepta 18:30, 9.05, 18h).
-- Plan y estado por tareas en `.kiro/specs/enhanced-features-pack/tasks.md` (fases 1-5 hechas).
+- Plan y estado por tareas en `.kiro/specs/enhanced-features-pack/tasks.md` (fases 1-6 hechas).
+  Pendiente pedido por el usuario: rediseño del dashboard (tarea 25), futurista pero claro.
 - Relojes: `Controller` usa `time.monotonic()`; DND y estadísticas usan `time.time()` (se persisten).
 - `install_startup.py` — acceso directo en Startup (`--remove` para quitarlo).
 - `run.bat` (con consola, acepta `--debug`) / `run_silent.bat` (pythonw).
@@ -100,7 +109,7 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
   `test_config.py`, `test_dnd_manager.py`, `test_animation_manager.py` (ventana y reloj falsos),
   `test_statistics_manager.py`, `test_system_tray.py`, `test_config_gui.py` (Tk real en el hilo
   principal), `test_integration.py` (controlador + DND + estadísticas reales, sin Tk ni winrt).
-  `test_hotkeys.py` (registra atajos reales poco usados, Ctrl+Alt+Shift+F24, y los pulsa con
+  `test_error_handling.py`, `test_hotkeys.py` (registra atajos reales poco usados, Ctrl+Alt+Shift+F24, y los pulsa con
   keybd_event). `strategies.py` = estrategias compartidas. `pytest.ini` limita a `tests/`: `test_button_visual.py`
   de la raíz es una prueba manual que abre el botón real (si pytest la recoge, Tk revienta al salir).
 
@@ -109,7 +118,7 @@ Flujo: eventos WinRT (otros hilos) → `call_soon_threadsafe` → `MediaWatcher.
 
 ## Comandos
 ```powershell
-.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 289 a 28/10/2026)
+.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 299 a 28/10/2026)
 .\run.bat --debug                            # ejecutar con logs detallados
 .\run_silent.bat                             # ejecutar sin consola
 .\.venv\Scripts\python install_startup.py    # arrancar con Windows (--remove para quitar)

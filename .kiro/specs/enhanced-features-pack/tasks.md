@@ -433,15 +433,15 @@ The implementation uses Python with type hints throughout, maintaining consisten
     - Handle export errors
     - _Requirements: 13.4, 13.5_
 
-- [ ] 16. Implement error handling and recovery
-  - [ ] 16.1 Add error handling for system tray failures
+- [x] 16. Implement error handling and recovery
+  - [x] 16.1 Add error handling for system tray failures
     - Catch pystray creation exceptions
     - Log error with details
     - Display message box to user
     - Continue without tray functionality
     - _Requirements: 18.1, 18.2, 18.3_
   
-  - [ ] 16.2 Add error handling for config file corruption
+  - [x] 16.2 Add error handling for config file corruption
     - Catch JSON parsing exceptions
     - Log error with line number
     - Create backup as config.json.bak
@@ -450,29 +450,31 @@ The implementation uses Python with type hints throughout, maintaining consisten
     - Write fresh config.json
     - _Requirements: 19.1, 19.2, 19.3, 19.4, 19.5_
   
-  - [ ] 16.3 Add error handling for statistics database issues
+  - [x] 16.3 Add error handling for statistics database issues
     - Catch SQLite lock and corruption exceptions
     - Log warnings for database issues
     - Fall back to JSON-only logging
     - Attempt database repair on startup
     - Recreate database if repair fails
+    - Nota: stats.db se deriva de events.json, así que "reparar" = apartarla como
+      .corrupt y recrearla; no se pierde nada.
     - _Requirements: 20.1, 20.2, 20.3, 20.4_
   
-  - [ ] 16.4 Add error handling for animation thread issues
+  - [x] 16.4 Add error handling for animation thread issues
     - Detect animation timeout (no frames for 1 second)
     - Cancel stuck animation
     - Log error
     - Fall back to instant show/hide
     - _Requirements: 21.1, 21.2, 21.3, 21.4_
   
-  - [ ]* 16.5 Write unit tests for error handling
+  - [x]* 16.5 Write unit tests for error handling
     - Test system tray creation failure
     - Test config corruption recovery
     - Test database fallback
     - Test animation timeout detection
     - _Requirements: 18.1, 18.2, 18.3, 19.1, 19.2, 19.3, 19.4, 19.5, 20.1, 20.2, 20.3, 20.4, 21.1, 21.2, 21.3, 21.4_
 
-- [ ] 17. Checkpoint - Error handling complete
+- [x] 17. Checkpoint - Error handling complete
   - Test all error scenarios
   - Verify graceful degradation
   - Verify user is informed of errors appropriately
@@ -654,6 +656,10 @@ The implementation uses Python with type hints throughout, maintaining consisten
   - Update README.md with new features
   - Update requirements.txt with all dependencies
   - Ask the user if questions arise or if ready for deployment
+
+- [ ] 25. Rediseño visual del dashboard de estadísticas (pedido por el usuario, 28/10/2026)
+  - Aspecto mucho más futurista y moderno, pero intuitivo y claro
+  - Afecta a generate_html_dashboard (estadisticas.html); confirmar alcance al empezar
 
 ## Notes
 

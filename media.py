@@ -47,12 +47,17 @@ class MediaWatcher:
 
     # ---- ciclo de vida --------------------------------------------------
     async def start(self) -> None:
-        self._manager = await Manager.request_async()
+        """Conecta con SMTC; si falla, propaga el error y se puede volver a llamar."""
+        manager = await Manager.request_async()
         # Los eventos llegan en hilos de WinRT: se reenvían al bucle asyncio.
-        self._tok_sessions = self._manager.add_sessions_changed(
-            lambda *_: self._poke())
-        self._tok_current = self._manager.add_current_session_changed(
-            lambda *_: self._poke())
+        tok_sessions = manager.add_sessions_changed(lambda *_: self._poke())
+        try:
+            tok_current = manager.add_current_session_changed(lambda *_: self._poke())
+        except OSError:
+            manager.remove_sessions_changed(tok_sessions)
+            raise
+        # Solo se guarda si todo fue bien: stop() no ve nunca una conexión a medias.
+        self._manager, self._tok_sessions, self._tok_current = manager, tok_sessions, tok_current
         self.refresh()
 
     def stop(self) -> None:
