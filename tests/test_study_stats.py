@@ -141,3 +141,57 @@ v1_events = st.lists(st.builds(
 def test_study_events_do_not_change_the_v1_statistics(v1, study):
     mixed = v1 + [ended(at(0) + offset, minutes, subject) for subject, minutes, offset in study]
     assert summarize(aggregate_days(mixed).values()) == summarize(aggregate_days(v1).values())
+
+
+def test_dashboard_study_for_the_study_tab():
+    from study_stats import CALENDAR_DAYS, dashboard_study
+
+    yesterday = DAY - timedelta(days=1)
+    events = [ended(at(10, day=yesterday), 40, "IA", "Redes", 80, started_at=at(9, 20, yesterday),
+                    ended_at=at(10, day=yesterday)),
+              ended(at(18), 60, "IA", "", 100, started_at=at(17), ended_at=at(18)),
+              ended(at(20), 30, "Mates", "", 90, started_at=at(19, 30), ended_at=at(20)),
+              ended(at(10, day=DAY - timedelta(days=40)), 50, "Viejo"),  # fuera del periodo
+              Event(at(17, 10), E.DISTRACTION_BLOCKED, {"kind": "app", "target": "discord.exe"}),
+              Event(at(17, 20), E.DISTRACTION_BLOCKED, {"kind": "app", "target": "discord.exe"}),
+              Event(at(17, 30), E.DISTRACTION_BLOCKED, {"kind": "website", "target": "reddit.com"}),
+              Event(at(17, 40), E.BREAK_ANSWERED, {"kind": "eye", "outcome": "done"})]
+    data = dashboard_study(events, DAY, 7, daily_goal=60, streak_minimum=30,
+                           weekly_goals=[("IA", 120), ("Nada", 30)])
+    sm = data["summary"]
+    assert (sm["minutes"], sm["sessions"], sm["avg_focus"]) == (130, 3, 90)
+    assert (sm["today"], sm["streak"], sm["longest"]) == (90, 2, 2)
+    assert sm["goal_rate"] == pytest.approx(1 / 7, abs=1e-3)  # hoy cumplido; ayer (40) no
+    assert sm["distractions"] == {"app": 2, "website": 1}
+    assert sm["breaks"] == {"done": 1, "missed": 0}
+    assert len(data["daily"]) == 7 and data["daily"][-1] == {
+        "date": DAY.isoformat(), "minutes": 90, "sessions": 2, "focus": 95}
+    assert data["daily"][0]["focus"] is None  # día sin sesiones: sin puntuación
+    assert data["subjects"] == [["IA", 100, [["", 60], ["Redes", 40]]], ["Mates", 30, [["", 30]]]]
+    assert data["targets"] == [["discord.exe", 2], ["reddit.com", 1]]
+    assert data["weekly"][1] == ["Nada", 0, 30]
+    assert data["hours"][9] == 40 and data["hours"][17] == 60 and sum(data["hours"]) == 130
+    assert len(data["calendar"]) == CALENDAR_DAYS and data["calendar"][-1]["minutes"] == 90
+    assert data["calendar"][-41]["minutes"] == 50  # el calendario mira 13 semanas atrás
+
+
+def test_dashboard_study_without_goal_or_sessions():
+    from study_stats import dashboard_study
+
+    data = dashboard_study([], DAY, 30)
+    assert data["summary"]["goal_rate"] is None and data["summary"]["avg_focus"] is None
+    assert data["summary"]["sessions"] == 0 and data["subjects"] == [] and data["weekly"] == []
+    assert all(d["minutes"] == 0 for d in data["daily"])
+
+
+def test_events_for_subject_keeps_its_sessions_and_their_events():
+    from study_stats import events_for_subject
+
+    events = [ended(at(10), 30, "IA", session_id="a"), ended(at(12), 20, "Mates", session_id="b"),
+              ended(at(14), 10, "", session_id="c"),
+              Event(at(9, 50), E.DISTRACTION_BLOCKED, {"session_id": "a", "kind": "app"}),
+              Event(at(11, 50), E.BREAK_ANSWERED, {"session_id": "b", "outcome": "done"}),
+              Event(at(13), E.ACHIEVEMENT_UNLOCKED, {"achievement": "first_session"})]
+    assert events_for_subject(events, "IA") == [events[0], events[3]]
+    assert events_for_subject(events, "Mates") == [events[1], events[4]]
+    assert events_for_subject(events, "Sin categoría") == [events[2]]

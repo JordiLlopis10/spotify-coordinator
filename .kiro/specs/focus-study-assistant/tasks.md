@@ -258,31 +258,33 @@ real; donde el diseño y este plan difieran, manda este plan.
 
 ### Fase 5 — Ventana de configuración y dashboard
 
-- [ ] 17. Secciones nuevas en `settings.html`
-  - [ ] 17.1 Estudio: activar, asignaturas y temas (añadir, renombrar, borrar), plataformas
+- [x] 17. Secciones nuevas en `settings.html`
+  - [x] 17.1 Estudio: activar, asignaturas y temas (añadir, renombrar, borrar), plataformas
     personalizadas, inicio y fin automáticos
-  - [ ] 17.2 Bloqueo: activar, apps (chips + selector de .exe), webs, instalar o quitar la
+  - [x] 17.2 Bloqueo: activar, apps (chips + selector de .exe), webs, instalar o quitar la
     tarea de permisos con su explicación, «Probar»
-  - [ ] 17.3 Bienestar: interruptor y deslizador por tipo, posponer
-  - [ ] 17.4 Objetivos y logros: objetivo diario, objetivos semanales por asignatura, racha
+  - [x] 17.3 Bienestar: interruptor y deslizador por tipo, posponer
+  - [x] 17.4 Objetivos y logros: objetivo diario, objetivos semanales por asignatura, racha
     mínima, logros conseguidos y racha actual (solo lectura)
-  - [ ] 17.5 Privacidad: qué se guarda y qué no; «Borrar datos de estudio» (con confirmación)
-  - [ ] 17.6 Exportar e importar perfil (`config.json` completo, validado al importar)
+  - [x] 17.5 Privacidad: qué se guarda y qué no; «Borrar datos de estudio» (con confirmación)
+  - [x] 17.6 Exportar e importar perfil (`config.json` completo, validado al importar)
     - _Requisitos: 14.1–14.7, 17.4, 17.5_
 
-- [ ] 18. Dashboard de estudio (`dashboard_template.html`)
-  - [ ] 18.1 Pestañas «Estudio» y «Spotify» (la v1 intacta); en Estudio: cifra principal (horas
+- [x] 18. Dashboard de estudio (`dashboard_template.html`)
+  - [x] 18.1 Pestañas «Estudio» y «Spotify» (la v1 intacta); en Estudio: cifra principal (horas
     del periodo), enfoque medio, racha actual y más larga, objetivo del día
-  - [ ] 18.2 Tiempo por asignatura (barras horizontales con desglose por tema), puntuación de
+  - [x] 18.2 Tiempo por asignatura (barras horizontales con desglose por tema), puntuación de
     enfoque en el tiempo (línea), calendario de rachas (mapa de calor), horas y días de la semana
     más productivos, distracciones por tipo, descansos hechos o no, objetivos (barras de
     progreso), logros (rejilla con fecha)
-  - [ ] 18.3 Filtro por asignatura además del periodo; mismo validador de paleta, tooltips,
+  - [x] 18.3 Filtro por asignatura además del periodo; mismo validador de paleta, tooltips,
     vista de tabla y comprobación en Chrome headless que en la v1
     - _Requisitos: 2.7, 8.5, 9.5, 10.6, 11.6, 11.7, 12.1–12.9, 18.6_
 
-- [ ] 19. Punto de control 5
+- [x] 19. Punto de control 5
   - Capturas revisadas de la ventana y del dashboard, en oscuro y en claro, y en móvil.
+  - _Nota: Chrome headless no baja de 500 px de ancho en Windows; la captura de móvil se hace
+    con la página dentro de un iframe de 390 px._
 
 ### Fase 6 — Datos, privacidad y errores
 

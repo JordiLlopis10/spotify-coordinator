@@ -488,6 +488,38 @@ def test_dashboard_is_only_regenerated_when_data_changes(tmp_path, monkeypatch):
     clock.t += 86400
     assert stats.generate_html_dashboard(out, days=7)    # otro día: cambia la ventana
 
+def test_dashboard_study_tab_data(tmp_path):
+    import dataclasses
+
+    from config import Config, GoalsSettings
+
+    stats, clock = make(tmp_path)
+    scenario(stats, clock)
+    out = tmp_path / "dashboard.html"
+    stats.generate_html_dashboard(out)
+    assert dashboard_data(out.read_text(encoding="utf-8"))["study"] is None  # v1: sin pestaña
+    cfg = dataclasses.replace(Config(), goals=GoalsSettings(45, (("IA", 100),), 20))
+    assert stats.generate_html_dashboard(out, study=cfg)  # con estudio: se regenera
+    study = dashboard_data(out.read_text(encoding="utf-8"))["study"]
+    assert sorted(study["ranges"], key=int) == ["7", "30", "90"]
+    assert study["ranges"]["30"]["summary"]["sessions"] == 0
+    assert study["subjects"] == {}
+    assert study["ranges"]["7"]["summary"]["daily_goal"] == 45
+    assert study["ranges"]["7"]["weekly"] == [["IA", 0, 100]]
+    assert len(study["achievements"]) == 27
+    assert not any(a["unlocked_at"] for a in study["achievements"])
+    log_at(stats, clock, T0 + 600, E.STUDY_ENDED, session_id="s", subject="IA", minutes=10,
+           started_at=T0, ended_at=T0 + 600, focus_score=90)
+    stats.generate_html_dashboard(out)  # estudio desactivado, pero con sesiones: se ven
+    study = dashboard_data(out.read_text(encoding="utf-8"))["study"]
+    assert study["ranges"]["7"]["summary"]["sessions"] == 1
+    assert study["ranges"]["7"]["summary"]["daily_goal"] == 0
+    assert list(study["subjects"]) == ["IA"]  # filtro por asignatura
+    assert study["subjects"]["IA"]["7"]["summary"]["minutes"] == 10
+    first = next(a for a in study["achievements"] if a["id"] == "first_session")
+    assert first["unlocked_at"] == T0 + 600
+
+
 def test_format_summary(tmp_path):
     from statistics_manager import format_summary
 

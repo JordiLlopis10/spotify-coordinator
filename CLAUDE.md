@@ -107,6 +107,11 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
   dataviz: aceptados verde #19a34a/#138a3d, descartados violeta #9085e9/#6250d6, sin respuesta
   gris (verde+naranja fallaba con deuteranopia). "Se cerraron solos" = mostrados − decididos
   (el vídeo siguió, No molestar, app cerrada): no hay evento propio, se deriva.
+  v2.0: con estudio activado (o si hay eventos de estudio) `DATA.study = {ranges, subjects:
+  {asignatura: ranges}, achievements}` (`study_stats.dashboard_study`) y aparecen las pestañas
+  Estudio (por defecto) / Spotify y el filtro por asignatura; sin estudio `DATA.study` es null
+  y la página es la de la v1. Capturas de móvil: Chrome headless no baja de 500 px, usar un
+  iframe de 390 px.
 - `storage.py` — `atomic_write_text()` (temporal + `os.replace`), para todo fichero que se reescribe.
 - `system_tray.py` — `SystemTrayIcon` (pystray en hilo propio + hilo de refresco cada 15 s):
   icono verde/amarillo/rojo, tooltip con minutos restantes, menú (estado, reanudar, No molestar,
@@ -209,7 +214,7 @@ Flujo: eventos WinRT (otros hilos) → `call_soon_threadsafe` → `MediaWatcher.
 
 ## Comandos
 ```powershell
-.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 731 a 29/10/2026)
+.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 746 a 29/10/2026)
 .\.venv\Scripts\python -m pytest -q -m "not visual and not e2e"   # rápido
 .\.venv\Scripts\python -m pytest -q --cov    # cobertura (.coveragerc)
 .\run.bat --debug                            # ejecutar con logs detallados

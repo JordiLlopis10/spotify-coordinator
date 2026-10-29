@@ -556,17 +556,21 @@ class StatisticsManager:
         dnd.add_listener(listener)
 
     def generate_html_dashboard(self, output_path: Path | str, days: int = 30,
-                                theme: str = "dark") -> bool:
+                                theme: str = "dark", study: Any = None) -> bool:
         """Página autónoma (dashboard_template.html): gráficos en SVG dibujados por la propia
         página, sin librerías ni nada que descargar. Los datos van incrustados para los
         periodos de DASHBOARD_RANGES (más `days`, que es el que se ve al abrirla). `theme` es el
         tema con el que abre (el de la configuración; el botón de la página lo cambia solo ahí).
+        `study`: la configuración (Config) si el asistente de estudio está activado, para la
+        pestaña Estudio (también sale si ya hay datos de estudio).
 
         Si nada cambió desde la última vez (mismos eventos, día, periodo y plantilla) y la
         página sigue ahí, no se vuelve a generar. Devuelve True si se escribió.
         """
         output_path = Path(output_path)
-        key = (output_path.resolve(), days, theme, self._events_signature(),
+        goals = study.goals if study is not None else None
+        key = (output_path.resolve(), days, theme, goals, study is not None,
+               self._events_signature(),
                date.fromtimestamp(self._clock()), DASHBOARD_TEMPLATE.stat().st_mtime_ns)
         if key == self._dashboard_key and output_path.exists():
             return False
@@ -579,11 +583,40 @@ class StatisticsManager:
             "theme": theme,
             "ranges": {str(n): dashboard_range(by_date, today, n) for n in ranges},
         }
+        data["study"] = self._study_dashboard(today, ranges, study)
         payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
         template = DASHBOARD_TEMPLATE.read_text(encoding="utf-8")
         atomic_write_text(output_path, template.replace("/*__DATA__*/null", payload, 1))
         self._dashboard_key = key
         return True
+
+    def _study_dashboard(self, today: date, ranges: list[int], cfg: Any) -> dict[str, Any] | None:
+        """Datos de la pestaña Estudio, o None si no hay estudio (ni activado ni datos)."""
+        from gamification import ACHIEVEMENTS, unlocked
+        from study_stats import STUDY_EVENTS, dashboard_study, events_for_subject, history_items
+
+        events = self.read_events()
+        if cfg is None and not any(e.event_type in STUDY_EVENTS for e in events):
+            return None
+        g = cfg.goals if cfg is not None else None
+        daily_goal = g.daily_minutes if g else 0
+        minimum = g.streak_minimum_minutes if g else 30
+        weekly = g.weekly_subject_minutes if g else ()
+        when, _ = unlocked(history_items(events), minimum, daily_goal)
+        study_ranges = {str(n): dashboard_study(events, today, n, daily_goal, minimum, weekly)
+                        for n in ranges}
+        by_subject = {}  # filtro por asignatura: las del periodo más largo, de más a menos tiempo
+        for name, _minutes, _topics in study_ranges[str(max(ranges))]["subjects"]:
+            only = events_for_subject(events, name)
+            goals = [(s, m) for s, m in weekly if s == name]
+            by_subject[name] = {str(n): dashboard_study(only, today, n, 0, minimum, goals)
+                                for n in ranges}
+        return {
+            "ranges": study_ranges,
+            "subjects": by_subject,
+            "achievements": [{"id": a.id, "title": a.title, "description": a.description,
+                              "icon": a.icon, "unlocked_at": when.get(a.id)} for a in ACHIEVEMENTS],
+        }
 
     def _events_signature(self) -> tuple[int, int] | None:
         """(mtime, tamaño) de events.json tras escribir lo encolado; None si no existe."""

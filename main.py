@@ -192,7 +192,8 @@ async def amain(files: AppFiles = AppFiles()) -> None:
 
     def open_dashboard() -> None:
         try:
-            stats.generate_html_dashboard(files.dashboard, SUMMARY_DAYS, cfg.ui.theme)
+            stats.generate_html_dashboard(files.dashboard, SUMMARY_DAYS, cfg.ui.theme,
+                                          cfg if cfg.study.enabled else None)
         except OSError as exc:
             log.error("No se pudo generar el dashboard: %s", exc)
             if tray is not None:

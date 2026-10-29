@@ -143,8 +143,9 @@ class SettingsApi:
 
     def open_dashboard(self) -> dict[str, Any]:
         try:
-            theme = load_config(self._config_path).ui.theme
-            self._stats().generate_html_dashboard(self._dashboard_path, SUMMARY_DAYS, theme)
+            cfg = load_config(self._config_path)
+            self._stats().generate_html_dashboard(self._dashboard_path, SUMMARY_DAYS, cfg.ui.theme,
+                                                  cfg if cfg.study.enabled else None)
         except OSError as exc:
             return {"ok": False, "message": describe_write_error(exc, self._dashboard_path)}
         webbrowser.open(self._dashboard_path.resolve().as_uri())

@@ -226,3 +226,88 @@ def export_study_csv(records: Iterable[SessionRecord], path: Path) -> None:
                          f"{r.focus_score:.0f}", r.app_distractions, r.website_distractions,
                          r.breaks_done, r.breaks_missed])
     atomic_write_text(Path(path), buf.getvalue())
+
+
+# ---- datos para el dashboard (tarea 18) ---------------------------------------------------------
+CALENDAR_DAYS = 91     # 13 semanas en el calendario de rachas
+TOP_TARGETS = 5
+SESSION_EVENTS = {E.STUDY_STARTED, E.DISTRACTION_BLOCKED, E.BREAK_SHOWN, E.BREAK_ANSWERED}
+
+
+def events_for_subject(events: Iterable[Event], subject: str) -> list[Event]:
+    """Solo las sesiones de una asignatura, con sus distracciones y descansos (por session_id)."""
+    events = list(events)
+    ids = {r.session_id for r in session_records(events) if r.subject == subject} - {""}
+    subject_of = lambda e: str(e.metadata.get("subject", "")) or "Sin categoría"  # noqa: E731
+    return [e for e in events
+            if (e.event_type is E.STUDY_ENDED and subject_of(e) == subject)
+            or (e.event_type in SESSION_EVENTS and str(e.metadata.get("session_id", "")) in ids)]
+
+
+def dashboard_study(events: Iterable[Event], today: date, days: int,
+                    daily_goal: int = 0, streak_minimum: float = 30,
+                    weekly_goals: Iterable[tuple[str, int]] = ()) -> dict[str, Any]:
+    """Lo que pinta la pestaña Estudio del dashboard para los últimos `days` días."""
+    from gamification import goal_rate, streak
+
+    events = list(events)
+    first = today - timedelta(days=days - 1)
+    start_ts = datetime.combine(first, datetime.min.time()).timestamp()
+    full = aggregate_study(events)
+    agg = aggregate_study([e for e in events if e.timestamp >= start_ts])
+    records = [r for r in full.records if r.ended_at >= start_ts]
+    by_day = full.minutes_by_day()
+    s = streak(by_day, streak_minimum, today)
+    dates = [first + timedelta(days=i) for i in range(days)]
+    daily = []
+    for d in dates:
+        day = full.days.get(d.isoformat())
+        daily.append({"date": d.isoformat(), "minutes": round(day.minutes, 2) if day else 0,
+                      "sessions": day.sessions if day else 0,
+                      "focus": round(day.avg_focus, 1) if day and day.avg_focus is not None else None})
+    scores = [r.focus_score for r in records]
+    distractions = {"app": sum(d.app_distractions for d in agg.days.values()),
+                    "website": sum(d.website_distractions for d in agg.days.values())}
+    breaks = {"done": sum(d.breaks_done for d in agg.days.values()),
+              "missed": sum(d.breaks_missed for d in agg.days.values())}
+    targets: dict[str, int] = {}
+    for e in events:
+        if e.event_type is E.DISTRACTION_BLOCKED and e.timestamp >= start_ts:
+            target = str(e.metadata.get("target", "")) or "?"
+            targets[target] = targets.get(target, 0) + 1
+    subjects: dict[str, float] = {}
+    topics: dict[str, dict[str, float]] = {}
+    for d in dates:
+        day = full.days.get(d.isoformat())
+        for subject, minutes in (day.subjects.items() if day else ()):
+            subjects[subject] = subjects.get(subject, 0) + minutes
+    for r in records:
+        bucket = topics.setdefault(r.subject, {})
+        bucket[r.topic or ""] = bucket.get(r.topic or "", 0) + r.minutes
+    week = weekly_subject_minutes(full.records, today)
+    calendar_first = today - timedelta(days=CALENDAR_DAYS - 1)
+    return {
+        "days": days,
+        "summary": {
+            "minutes": round(sum(d["minutes"] for d in daily), 2),
+            "sessions": len(records),
+            "avg_focus": round(sum(scores) / len(scores), 1) if scores else None,
+            "streak": s.current, "longest": s.longest,
+            "today": round(by_day.get(today, 0.0), 2), "daily_goal": daily_goal,
+            "goal_rate": round(goal_rate(by_day, daily_goal, first, today), 3) if daily_goal else None,
+            "distractions": distractions, "breaks": breaks,
+        },
+        "daily": daily,
+        "hours": [round(m, 2) for m in agg.hours],
+        "weekdays": [round(m, 2) for m in agg.weekdays],
+        "subjects": [[name, round(minutes, 2),
+                      [[t, round(m, 2)] for t, m in sorted(topics.get(name, {}).items(),
+                                                           key=lambda kv: -kv[1])]]
+                     for name, minutes in sorted(subjects.items(), key=lambda kv: -kv[1])],
+        "targets": [[t, n] for t, n in sorted(targets.items(),
+                                              key=lambda kv: (-kv[1], kv[0]))][:TOP_TARGETS],
+        "weekly": [[subject, round(week.get(subject, 0), 2), target] for subject, target in weekly_goals],
+        "calendar": [{"date": (calendar_first + timedelta(days=i)).isoformat(),
+                      "minutes": round(by_day.get(calendar_first + timedelta(days=i), 0.0), 2)}
+                     for i in range(CALENDAR_DAYS)],
+    }
