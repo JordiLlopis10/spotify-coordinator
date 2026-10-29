@@ -27,6 +27,7 @@ from config import (ANIMATION_TYPES, BUTTON_POSITIONS, CONFIG_PATH, HOTKEY_DND_M
                     Config,
                     HotkeySettings, StatisticsSettings, UISettings, clean_app_id,
                     clean_button_text, load_config, save_config)
+import study_form
 from hotkeys import normalize_hotkey
 from statistics_manager import StatisticsManager, format_summary
 
@@ -115,6 +116,7 @@ def form_from_config(cfg: Config) -> dict[str, Any]:
         "hotkey_config": cfg.hotkeys.config,
         "hotkey_dnd": cfg.hotkeys.dnd,
         "hotkey_dnd_mode": cfg.hotkeys.dnd_mode,
+        **study_form.form_from_config(cfg),  # v2.0: la ventana Tk no los muestra pero los conserva
     }
 
 
@@ -185,6 +187,7 @@ def config_from_form(form: dict[str, Any]) -> tuple[Config | None, dict[str, str
     if hotkey_dnd and hotkey_dnd == hotkey_config:
         errors["hotkey_dnd"] = "Ya es el atajo de esta ventana"
     dnd_mode = choice("hotkey_dnd_mode", HOTKEY_DND_MODES)
+    sections = study_form.sections_from_form(form, errors)
     if errors:
         return None, errors
     return Config(
@@ -200,6 +203,7 @@ def config_from_form(form: dict[str, Any]) -> tuple[Config | None, dict[str, str
         show_notifications=bool(form["show_notifications"]),
         log_level=level,
         hotkeys=HotkeySettings(hotkey_config, hotkey_dnd, dnd_mode),
+        **sections,
     ), {}
 
 
@@ -322,7 +326,8 @@ class ConfigGUI:
 
     # ---- formulario -----------------------------------------------------
     def read_form(self) -> dict[str, Any]:
-        form: dict[str, Any] = {}
+        # lo que esta ventana no muestra (v2.0) sale de lo guardado, para no perderlo al guardar
+        form: dict[str, Any] = form_from_config(self._saved)
         for key, var in self._vars.items():
             value = var.get()
             labels = self._display.get(key)

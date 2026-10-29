@@ -65,8 +65,8 @@ real; donde el diseño y este plan difieran, manda este plan.
 
 ### Fase 1 — Base: configuración, modelos y detección
 
-- [ ] 1. Configuración de la v2.0
-  - [ ] 1.1 Secciones nuevas en `config.py`
+- [x] 1. Configuración de la v2.0
+  - [x] 1.1 Secciones nuevas en `config.py`
     - `StudySettings`: `enabled` (false), `subjects` {asignatura: [temas]}, `custom_platforms`
       (palabras clave), `auto_start` (true), `prompt_timeout_seconds` (30),
       `auto_end_minutes` (15: sin vídeo educativo durante ese tiempo, la sesión termina)
@@ -79,39 +79,39 @@ real; donde el diseño y este plan difieran, manda este plan.
     - Validación permisiva como en la v1 (un valor malo usa el de por defecto y lo explica en
       el log), nombres de asignatura de una línea, dominios y .exe validados, sin duplicados
     - _Requisitos: 2.1, 2.2, 3.1, 4.1, 5.1, 6.1, 7.1, 8.1, 9.1, 14.6, 16.3_
-  - [ ] 1.2 Formulario: `form_from_config` / `config_from_form` con los campos nuevos (los usa
+  - [x] 1.2 Formulario: `form_from_config` / `config_from_form` con los campos nuevos (los usa
     la ventana web), sin romper la ventana Tk
     - _Requisitos: 14.5, 14.6_
-  - [ ]* 1.3 Tests: ida y vuelta (Property 1 de la v1 ampliada), validación de cada campo, un
+  - [x]* 1.3 Tests: ida y vuelta (Property 1 de la v1 ampliada), validación de cada campo, un
     `config.json` de la v1 carga con todo lo nuevo desactivado
     - _Requisitos: 16.3, 16.5_
-  - [ ] 1.4 `requirements.txt`: añadir `psutil`
+  - [x] 1.4 `requirements.txt`: añadir `psutil`
     - _Requisitos: 4.2_
 
-- [ ] 2. Detección de plataformas educativas (`platforms.py`)
-  - [ ] 2.1 `KNOWN_PLATFORMS` con palabras clave por plataforma (Moodle, Canvas, «campus
+- [x] 2. Detección de plataformas educativas (`platforms.py`)
+  - [x] 2.1 `KNOWN_PLATFORMS` con palabras clave por plataforma (Moodle, Canvas, «campus
     virtual», Blackboard, Udemy, Coursera, edX, Khan Academy, Domestika, LinkedIn Learning,
     Google Meet, YouTube solo si se añade a mano) y procesos de escritorio (Zoom, Teams)
-  - [ ] 2.2 `classify(app_id, texts, processes, custom)`: plataforma o None, comparando sin
+  - [x] 2.2 `classify(app_id, texts, processes, custom)`: plataforma o None, comparando sin
     distinguir mayúsculas ni acentos; las palabras personalizadas tienen prioridad
-  - [ ] 2.3 Lectura de los títulos de las ventanas del navegador de la sesión de vídeo
+  - [x] 2.3 Lectura de los títulos de las ventanas del navegador de la sesión de vídeo
     (EnumWindows + GetWindowText, solo de ese proceso) y del título del vídeo (SMTC), en memoria
-  - [ ]* 2.4 **Property 1: detección coherente.** Para cualquier texto que contenga una palabra
+  - [x]* 2.4 **Property 1: detección coherente.** Para cualquier texto que contenga una palabra
     clave conocida o personalizada, `classify` devuelve esa plataforma; sin palabra clave, None
     - _Requisitos: 1.1, 1.2, 1.4_
-  - [ ]* 2.5 Test de privacidad: los títulos no llegan a ningún evento ni al log
+  - [x]* 2.5 Test de privacidad: los títulos no llegan a ningún evento ni al log
     - _Requisitos: 17.3_
 
-- [ ] 3. Modelos de estudio (`study_session.py`)
-  - [ ] 3.1 `StudySession` (congelada): id, subject, topic, platform, started_at,
+- [x] 3. Modelos de estudio (`study_session.py`)
+  - [x] 3.1 `StudySession` (congelada): id, subject, topic, platform, started_at,
     distractions {"app": n, "website": n}, breaks {tipo: completados}, breaks_missed, manual
-  - [ ] 3.2 `SessionSummary`: duración, puntuación de enfoque, distracciones, descansos,
+  - [x] 3.2 `SessionSummary`: duración, puntuación de enfoque, distracciones, descansos,
     progreso del objetivo diario, logros nuevos
-  - [ ] 3.3 `StudyState` persistido en `study_state.json` (escritura atómica): sesión activa,
+  - [x] 3.3 `StudyState` persistido en `study_state.json` (escritura atómica): sesión activa,
     último guardado (`last_seen`), última asignatura y tema
     - _Requisitos: 2.5, 13.6, 19.4, 19.6_
 
-- [ ] 4. Punto de control 1
+- [x] 4. Punto de control 1
   - Todos los tests pasan (los 476 de la v1 y los nuevos); un `config.json` de la v1 carga igual.
 
 ### Fase 2 — Lógica pura: sesiones, bienestar, gamificación y estadísticas

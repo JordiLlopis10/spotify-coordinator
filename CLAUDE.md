@@ -137,6 +137,16 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
   (`dnd_dialogs.prompt`, Tk sin marco con los colores de la web) y tema inicial del dashboard.
 - El botón flotante (`ui._render`) va a juego: cristal oscuro #13151c con borde de 1 px, icono
   con degradado verde→violeta; las referencias de `tests/visual/` se regeneraron.
+- **v2.0 (Focus Study Assistant)**: plan en `.kiro/specs/focus-study-assistant/tasks.md` (manda
+  sobre design.md; ver «Decisiones de adaptación»). Todo desactivado por defecto.
+  - `config.py`: secciones `study`, `blocking`, `wellness`, `goals` (congeladas, validación
+    permisiva; `clean_name`/`clean_domain`/`clean_exe`; `LIMITS` compartidos con la ventana).
+  - `study_form.py`: formulario <-> esas secciones (lo llama `config_gui.form_from_config/
+    config_from_form`); la ventana Tk parte de lo guardado para no borrar lo que no muestra.
+  - `platforms.py`: `classify(textos)` por palabras clave (sin acentos/mayúsculas, palabras
+    completas, las del usuario primero), `detect()` con títulos de ventanas del navegador y
+    reuniones de Zoom/Teams. Los títulos nunca salen del módulo ni van al log.
+  - `study_session.py`: `StudySession` inmutable, `SessionSummary`, `study_state.json`.
 - `hotkeys.py` — `HotkeyManager` (RegisterHotKey en un hilo con su bucle de mensajes);
   `normalize_hotkey("Alt+Ctrl+S")` → `"ctrl+alt+s"`, `format_hotkey()` para mostrarlo.
 - `dnd_dialogs.py` — diálogos de "Otra duración…" (minutos) y "Hasta las…" (acepta 18:30, 9.05, 18h).
@@ -169,7 +179,7 @@ Flujo: eventos WinRT (otros hilos) → `call_soon_threadsafe` → `MediaWatcher.
 
 ## Comandos
 ```powershell
-.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 476 a 29/10/2026)
+.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 575 a 29/10/2026)
 .\.venv\Scripts\python -m pytest -q -m "not visual and not e2e"   # rápido
 .\.venv\Scripts\python -m pytest -q --cov    # cobertura (.coveragerc)
 .\run.bat --debug                            # ejecutar con logs detallados

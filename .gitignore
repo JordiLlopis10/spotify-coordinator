@@ -19,3 +19,5 @@ settings_window.log
 .coverage
 htmlcov/
 tests/visual/failed/
+study_state.json
+study_state.json.corrupt
