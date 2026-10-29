@@ -2,7 +2,7 @@
 
 ## Contexto del Proyecto
 - **Proyecto**: Spotify Coordinator (Python 3.12)
-- **Ubicación**: c:\Users\llopi\OneDrive\Escriptori\Master_desarrollo_ia\pruebas\spotify-coordinator
+- **Ubicación**: la carpeta del repositorio (`spotify-coordinator`)
 - **Arquitectura actual**: Controller (lógica), MediaWatcher (SMTC), UI (tkinter), Main (asyncio)
 
 ## Archivos de Especificación
