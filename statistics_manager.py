@@ -35,6 +35,25 @@ ALLOWED_METADATA: dict[str, type | tuple[type, ...]] = {
     "video_app": str,
     "decision_time": (int, float),
     "mode": str,
+    # v2.0. Nunca URLs ni títulos de ventanas o vídeos: `target` es un dominio o un .exe.
+    "session_id": str,
+    "subject": str,
+    "topic": str,
+    "platform": str,
+    "trigger": str,          # "auto", "manual", "recovered"
+    "minutes": (int, float),
+    "started_at": (int, float),  # inicio y fin reales de una sesión (el evento se registra
+    "ended_at": (int, float),    # después: al recuperarla o al cerrarse sola)
+    "focus_score": (int, float),
+    "app_distractions": int,
+    "website_distractions": int,
+    "breaks_done": int,
+    "breaks_missed": int,
+    "kind": str,             # distracción: "app"/"website"; descanso: "eye"/"posture"/"hydration"
+    "target": str,           # "discord.exe" o "reddit.com"
+    "outcome": str,          # "done", "snoozed", "missed"
+    "achievement": str,
+    "goal": str,             # "daily" o "weekly:<asignatura>"
 }
 MAX_TEXT = 100  # longitud máxima de un valor de texto en la metadata
 DASHBOARD_TEMPLATE = Path(__file__).with_name("dashboard_template.html")
@@ -53,6 +72,14 @@ class EventType(Enum):
     VIDEO_PAUSED = "video_paused"
     DND_ENABLED = "dnd_enabled"
     DND_DISABLED = "dnd_disabled"
+    # v2.0: asistente de estudio (study_stats.py los agrega)
+    STUDY_STARTED = "study_session_started"
+    STUDY_ENDED = "study_session_ended"
+    DISTRACTION_BLOCKED = "distraction_blocked"
+    BREAK_SHOWN = "break_reminder_shown"
+    BREAK_ANSWERED = "break_reminder_answered"
+    ACHIEVEMENT_UNLOCKED = "achievement_unlocked"
+    GOAL_ACHIEVED = "goal_achieved"
 
 
 @dataclass(frozen=True)

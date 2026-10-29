@@ -146,7 +146,17 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
   - `platforms.py`: `classify(textos)` por palabras clave (sin acentos/mayúsculas, palabras
     completas, las del usuario primero), `detect()` con títulos de ventanas del navegador y
     reuniones de Zoom/Teams. Los títulos nunca salen del módulo ni van al log.
-  - `study_session.py`: `StudySession` inmutable, `SessionSummary`, `study_state.json`.
+  - `study_session.py`: `StudySession` inmutable, `SessionSummary`, `study_state.json`;
+    `StudySessionManager` (start/end/touch/auto_end/recover, distracciones y descansos). El
+    evento `study_session_ended` lleva sus totales y su `started_at`/`ended_at` reales (se
+    registra más tarde al recuperar o cerrarse sola). Sin asignatura -> «Sin categoría», que no
+    sustituye a la última elección.
+  - `study_stats.py`: sesiones y agregados (día, hora, día de la semana, asignatura, tema)
+    desde events.json; reparte con instantes reales (medianoche y cambio de hora); CSV.
+  - `gamification.py`: enfoque (80 −5/distracción +10 si ≥45 min +5 sin recordatorios
+    ignorados +5 sin distracciones), rachas (vivas si se estudió hoy o ayer), objetivos, 27
+    logros con fecha deducida recorriendo el historial (nunca se pierden).
+  - `wellness.py`: temporizadores de vista/postura/agua, uno a la vez, 2 min para responder.
 - `hotkeys.py` — `HotkeyManager` (RegisterHotKey en un hilo con su bucle de mensajes);
   `normalize_hotkey("Alt+Ctrl+S")` → `"ctrl+alt+s"`, `format_hotkey()` para mostrarlo.
 - `dnd_dialogs.py` — diálogos de "Otra duración…" (minutos) y "Hasta las…" (acepta 18:30, 9.05, 18h).
@@ -179,7 +189,7 @@ Flujo: eventos WinRT (otros hilos) → `call_soon_threadsafe` → `MediaWatcher.
 
 ## Comandos
 ```powershell
-.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 575 a 29/10/2026)
+.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 648 a 29/10/2026)
 .\.venv\Scripts\python -m pytest -q -m "not visual and not e2e"   # rápido
 .\.venv\Scripts\python -m pytest -q --cov    # cobertura (.coveragerc)
 .\run.bat --debug                            # ejecutar con logs detallados

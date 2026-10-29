@@ -116,68 +116,71 @@ real; donde el diseño y este plan difieran, manda este plan.
 
 ### Fase 2 — Lógica pura: sesiones, bienestar, gamificación y estadísticas
 
-- [ ] 5. `StudySessionManager`
-  - [ ] 5.1 `start(platform, subject, topic, now, manual)` y `end(now)` → `SessionSummary`;
+- [x] 5. `StudySessionManager`
+  - [x] 5.1 `start(platform, subject, topic, now, manual)` y `end(now)` → `SessionSummary`;
     una sola sesión activa; evento `study_session_started` / `study_session_ended`
-  - [ ] 5.2 `record_distraction(kind, now)` y `record_break(kind, completed, now)` con su evento
-  - [ ] 5.3 Final automático: si la sesión empezó sola y pasan `auto_end_minutes` sin vídeo
+  - [x] 5.2 `record_distraction(kind, now)` y `record_break(kind, completed, now)` con su evento
+  - [x] 5.3 Final automático: si la sesión empezó sola y pasan `auto_end_minutes` sin vídeo
     educativo, termina con la hora del último momento de actividad (no la de la comprobación)
-  - [ ] 5.4 Guardado periódico de la sesión activa (cada 60 s) y recuperación al arrancar: si
+  - [x] 5.4 Guardado periódico de la sesión activa (cada 60 s) y recuperación al arrancar: si
     hay una sesión sin cerrar, se cierra con su `last_seen` (como mucho se pierde 1 min, 19.6)
     y se pregunta si continuar
-  - [ ] 5.5 Asignaturas: la última elegida se ofrece por defecto; sin respuesta en
+  - [x] 5.5 Asignaturas: la última elegida se ofrece por defecto; sin respuesta en
     `prompt_timeout_seconds` → «Sin categoría»
-  - [ ]* 5.6 **Property 2: duración = fin − inicio.** **Property 3: sin respuesta → «Sin
+  - [x]* 5.6 **Property 2: duración = fin − inicio.** **Property 3: sin respuesta → «Sin
     categoría».** **Property 4: la última elección se ofrece la próxima vez.** **Property 5:
     todo el tiempo se atribuye a la asignatura y tema de la sesión.**
     - _Requisitos: 1.3, 1.5, 2.3, 2.4, 2.5, 2.6, 13.3, 13.7, 19.4, 19.6_
 
-- [ ] 6. `WellnessMonitor` (`wellness.py`)
-  - [ ] 6.1 `start(now)`, `stop()`, `tick(now)` → recordatorio pendiente o None; un temporizador
+- [x] 6. `WellnessMonitor` (`wellness.py`)
+  - [x] 6.1 `start(now)`, `stop()`, `tick(now)` → recordatorio pendiente o None; un temporizador
     por tipo (vista, postura, agua), activable cada uno
-  - [ ] 6.2 `snooze(kind, now)`, `complete(kind, now)`, `dismiss(kind, now)`; un recordatorio sin
+  - [x] 6.2 `snooze(kind, now)`, `complete(kind, now)`, `dismiss(kind, now)`; un recordatorio sin
     respuesta en 2 min cuenta como no hecho
-  - [ ] 6.3 Mensajes y consejos (regla 20-20-20, estiramientos, beber agua)
-  - [ ] 6.4 Con No molestar activo no se muestra nada; al acabar, se retoma desde ese momento
-  - [ ]* 6.5 **Property 11: tiempo ≥ intervalo → recordatorio.** **Property 12: posponer N min →
+  - [x] 6.3 Mensajes y consejos (regla 20-20-20, estiramientos, beber agua)
+  - [x] 6.4 Con No molestar activo no se muestra nada; al acabar, salen los que vencieron
+    mientras tanto (uno a la vez, con 1 min entre ellos)
+  - [x]* 6.5 **Property 11: tiempo ≥ intervalo → recordatorio.** **Property 12: posponer N min →
     vuelve exactamente a los N min.** **Property 13: con No molestar, ninguno.** **Property 14:
     cada recordatorio respondido o ignorado queda registrado.**
     - _Requisitos: 5.1–5.6, 6.1–6.5, 7.1–7.4_
 
-- [ ] 7. Gamificación (`gamification.py`, funciones puras sobre el historial)
-  - [ ] 7.1 `focus_score(minutes, distractions, breaks_done, breaks_expected)`: base 80, −5 por
+- [x] 7. Gamificación (`gamification.py`, funciones puras sobre el historial)
+  - [x] 7.1 `focus_score(minutes, distractions, breaks_done, breaks_expected)`: base 80, −5 por
     distracción, +10 si ≥ 45 min, +5 si se hicieron todos los descansos esperados, +5 sin
-    distracciones; entre 0 y 100
-  - [ ] 7.2 `streaks(minutes_by_day, minimum, today)` → (actual, más larga, ¿se rompió?)
-  - [ ] 7.3 Objetivos: progreso diario (se reinicia a medianoche), semanal por asignatura (se
+    distracciones; entre 0 y 100. «Todos los descansos» = no se ignoró ninguno de los
+    recordatorios que aparecieron (si los recordatorios están apagados, no penaliza)
+  - [x] 7.2 `streaks(minutes_by_day, minimum, today)` → (actual, más larga, ¿se rompió?)
+  - [x] 7.3 Objetivos: progreso diario (se reinicia a medianoche), semanal por asignatura (se
     reinicia el lunes a las 00:00), tasa de días con el objetivo cumplido
-  - [ ] 7.4 Al menos 20 logros (horas totales, sesiones, rachas, enfoque, distracciones evitadas,
+  - [x] 7.4 Al menos 20 logros (horas totales, sesiones, rachas, enfoque, distracciones evitadas,
     descansos, madrugador o nocturno, asignaturas…), cada uno con fecha de desbloqueo deducida
     del historial
-  - [ ] 7.5 `new_achievements(before, after)` para avisar solo de los recién conseguidos
-  - [ ]* 7.6 **Properties 15–27:** rango 0–100, más distracciones nunca suben la puntuación,
+  - [x] 7.5 `new_achievements(before, after)` para avisar solo de los recién conseguidos
+  - [x]* 7.6 **Properties 15–27:** rango 0–100, más distracciones nunca suben la puntuación,
     bonus por duración y por descansos, media = suma / número, progreso = acumulado / objetivo
     limitado a [0, 1], reinicios diario y semanal, solo cuenta la propia asignatura, racha =
     días seguidos que acaban hoy o ayer, nunca más que los días distintos, un logro conseguido
     no se pierde
     - _Requisitos: 8.1–8.5, 9.1–9.5, 10.1–10.4, 10.7, 11.1–11.5_
 
-- [ ] 8. Estadísticas de estudio (`study_stats.py`)
-  - [ ] 8.1 Tipos de evento nuevos en `EventType` (sesión iniciada o terminada, distracción
+- [x] 8. Estadísticas de estudio (`study_stats.py`)
+  - [x] 8.1 Tipos de evento nuevos en `EventType` (sesión iniciada o terminada, distracción
     bloqueada, recordatorio mostrado o respondido, logro, objetivo) y metadata permitida
     ampliada (asignatura, tema, plataforma, minutos, puntuación, tipo de distracción, nombre
     del .exe o dominio, tipo de descanso, id de logro u objetivo). Nada de URLs ni títulos
-  - [ ] 8.2 `aggregate_study(events)`: por día (minutos, sesiones, puntuación media,
+  - [x] 8.2 `aggregate_study(events)`: por día (minutos, sesiones, puntuación media,
     distracciones por tipo, descansos hechos y no hechos, minutos por asignatura y tema), por
     hora del día y por día de la semana
-  - [ ] 8.3 `export_study_csv(path, days)`: una fila por sesión con fecha, asignatura, tema,
-    plataforma, minutos, puntuación, distracciones y descansos
-  - [ ]* 8.4 **Property 28: total = suma de las sesiones.** **Property 29: la suma por
+  - [x] 8.3 `export_study_csv(records, path)`: una fila por sesión con fecha, asignatura, tema,
+    plataforma, minutos, puntuación, distracciones y descansos (nombres que empiezan
+    por = + - @ se neutralizan: serían fórmulas en Excel)
+  - [x]* 8.4 **Property 28: total = suma de las sesiones.** **Property 29: la suma por
     asignatura = el total.** **Property 9: cada distracción aparece en las estadísticas.**
     **Property 33: los eventos de la v1 siguen intactos.**
     - _Requisitos: 4.5, 12.1–12.5, 12.10, 16.4, 16.6_
 
-- [ ] 9. Punto de control 2
+- [x] 9. Punto de control 2
   - Toda la lógica nueva probada sin Tk ni Windows; cobertura ≥ 95 % en los módulos nuevos.
 
 ### Fase 3 — Bloqueo de distracciones

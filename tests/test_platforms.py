@@ -14,6 +14,8 @@ from platforms import KNOWN_PLATFORMS, classify, classify_meeting, detect, exe_f
 
 
 @pytest.mark.parametrize("title, platform", [
+    ("Máster en Desarrollo con IA – Campus The Big School - Google Chrome", "thebigschool"),
+    ("Lección 12 | TheBigSchool", "thebigschool"),
     ("Curso: Redes neuronales | Campus Virtual - Google Chrome", "campus"),
     ("Tema 3: Regresión — AULA VIRTUAL", "campus"),
     ("Machine Learning Specialization | Coursera - Google Chrome", "coursera"),
@@ -127,3 +129,27 @@ def test_titles_never_reach_the_log(monkeypatch, caplog):
     with caplog.at_level(logging.DEBUG):
         assert detect("chrome.exe", ["Vídeo secreto"]).id == "campus"
     assert "Ana" not in caplog.text and "secreto" not in caplog.text
+
+
+def test_window_reading_failures_are_harmless(monkeypatch):
+    """Un proceso que desaparece o EnumWindows que falla: sin títulos, sin excepción."""
+    import psutil
+
+    class Gone:
+        def __init__(self, pid):
+            raise psutil.NoSuchProcess(pid)
+
+    monkeypatch.setattr(psutil, "Process", Gone)
+    assert platforms.window_titles({"chrome.exe"}) == []
+
+    class Broken:
+        def __getattr__(self, name):
+            if name == "EnumWindows":
+                def fail(*args):
+                    raise OSError("sin acceso al escritorio")
+                return fail
+            return getattr(real_user32, name)
+
+    real_user32 = platforms.ctypes.windll.user32
+    monkeypatch.setattr(platforms.ctypes.windll, "user32", Broken(), raising=False)
+    assert platforms.window_titles({"chrome.exe"}) == []

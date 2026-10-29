@@ -30,6 +30,7 @@ class Platform:
 
 # Orden = prioridad si varias coinciden (las más concretas primero).
 KNOWN_PLATFORMS = (
+    Platform("thebigschool", "The Big School", ("the big school", "thebigschool")),
     Platform("udemy", "Udemy", ("udemy",)),
     Platform("coursera", "Coursera", ("coursera",)),
     Platform("edx", "edX", ("edx",)),

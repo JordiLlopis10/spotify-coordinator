@@ -11,17 +11,21 @@ import json
 import logging
 import math
 import uuid
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
-from config import UNCATEGORIZED, clean_name
+from config import UNCATEGORIZED, StudySettings, clean_name
+from gamification import focus_score
+from statistics_manager import EventType
 from storage import atomic_write_text, read_text_retrying
+from study_stats import SessionRecord
 
 log = logging.getLogger("study")
 
 STATE_PATH = Path(__file__).with_name("study_state.json")
 DISTRACTION_KINDS = ("app", "website")
+SAVE_SECONDS = 60.0   # la sesión en marcha se guarda como mucho cada minuto (19.6)
 
 
 @dataclass(frozen=True)
@@ -161,3 +165,133 @@ def save_state(state: StudyState, path: Path = STATE_PATH) -> bool:
         log.error("No se pudo guardar %s (%s)", path.name, exc)
         return False
     return True
+
+
+# ---- gestor de la sesión (tarea 5) ----------------------------------------------------------
+LogEvent = Callable[[EventType, dict[str, Any]], None]
+
+
+class StudySessionManager:
+    """Una sesión como mucho. Registra los eventos y guarda el estado; no sabe nada de Tk,
+    de Windows ni de cuándo hay vídeo: eso lo decide quien lo usa (StudyCoordinator)."""
+
+    def __init__(self, log_event: LogEvent, settings: StudySettings = StudySettings(),
+                 state_path: Path = STATE_PATH) -> None:
+        self._log = log_event
+        self._settings = settings
+        self._path = Path(state_path)
+        self._state = load_state(self._path)
+        self._saved_at = 0.0
+
+    @property
+    def active(self) -> StudySession | None:
+        return self._state.active
+
+    @property
+    def last_choice(self) -> tuple[str, str]:
+        """(asignatura, tema) que se ofrecen por defecto: la última elección real."""
+        return self._state.last_subject, self._state.last_topic
+
+    def update_settings(self, settings: StudySettings) -> None:
+        self._settings = settings
+
+    def _save(self, now: float) -> None:
+        if save_state(self._state, self._path):
+            self._saved_at = now
+
+    # ---- ciclo de vida -------------------------------------------------------------------
+    def start(self, subject: str, topic: str, platform: str, now: float,
+              manual: bool = False) -> StudySession:
+        """Empieza una sesión (si ya hay una, la devuelve sin tocarla). Sin asignatura (el
+        diálogo caducó) -> "Sin categoría", que no cuenta como última elección."""
+        if self._state.active is not None:
+            return self._state.active
+        session = StudySession.new(subject, topic, platform, now, manual)
+        last = ((session.subject, session.topic) if session.subject != UNCATEGORIZED
+                else self.last_choice)
+        self._state = StudyState(session, *last)
+        self._log(EventType.STUDY_STARTED, {
+            "session_id": session.id, "subject": session.subject, "topic": session.topic,
+            "platform": session.platform, "trigger": "manual" if manual else "auto"})
+        self._save(now)
+        log.info("Sesión de estudio empezada (%s)", "manual" if manual else "automática")
+        return session
+
+    def end(self, now: float, trigger: str | None = None) -> SessionRecord | None:
+        """Termina la sesión en `now` y registra sus totales. None si no había ninguna."""
+        session = self._state.active
+        if session is None:
+            return None
+        ended_at = max(now, session.started_at)
+        record = SessionRecord(
+            session.id, session.subject, session.topic, session.platform,
+            trigger or ("manual" if session.manual else "auto"), session.started_at, ended_at,
+            focus_score(session.minutes(ended_at), session.distractions, session.breaks_missed),
+            session.app_distractions, session.website_distractions, session.breaks_done,
+            session.breaks_missed)
+        self._log(EventType.STUDY_ENDED, record.event_metadata())
+        self._state = StudyState(None, self._state.last_subject, self._state.last_topic)
+        self._save(now)
+        log.info("Sesión de estudio terminada: %.0f min, enfoque %.0f", record.minutes,
+                 record.focus_score)
+        return record
+
+    def touch(self, now: float) -> None:
+        """Hay actividad (vídeo educativo o sesión manual): se guarda como mucho cada minuto."""
+        session = self._state.active
+        if session is None:
+            return
+        self._state = StudyState(session.seen(now), self._state.last_subject,
+                                 self._state.last_topic)
+        if now - self._saved_at >= SAVE_SECONDS:
+            self._save(now)
+
+    def should_auto_end(self, now: float) -> bool:
+        """Las sesiones automáticas terminan tras `auto_end_minutes` sin actividad."""
+        session = self._state.active
+        return (session is not None and not session.manual
+                and now - session.last_seen >= self._settings.auto_end_minutes * 60)
+
+    def auto_end(self, now: float) -> SessionRecord | None:
+        """Termina con la hora de la última actividad, no la de la comprobación."""
+        session = self._state.active
+        if session is None or not self.should_auto_end(now):
+            return None
+        return self.end(session.last_seen)
+
+    def recover(self) -> StudySession | None:
+        """Al arrancar: una sesión que quedó abierta (la app se cerró de golpe) se cierra con su
+        última actividad guardada (se pierde como mucho SAVE_SECONDS) y se devuelve para
+        ofrecer continuarla."""
+        session = self._state.active
+        if session is None:
+            return None
+        self.end(session.last_seen, trigger="recovered")
+        log.warning("Recuperada una sesión de estudio que no se cerró")
+        return session
+
+    # ---- lo que pasa durante la sesión --------------------------------------------------------
+    def record_distraction(self, kind: str, target: str, now: float) -> None:
+        session = self._state.active
+        if session is None:
+            return
+        self._state = StudyState(session.with_distraction(kind).seen(now),
+                                 self._state.last_subject, self._state.last_topic)
+        self._log(EventType.DISTRACTION_BLOCKED, {"session_id": session.id, "kind": kind,
+                                                 "target": target})
+
+    def record_break_shown(self, kind: str) -> None:
+        session = self._state.active
+        if session is not None:
+            self._log(EventType.BREAK_SHOWN, {"session_id": session.id, "kind": kind})
+
+    def record_break(self, kind: str, outcome: str) -> None:
+        """"done" y "missed" cuentan para la sesión; "snoozed" solo queda registrado."""
+        session = self._state.active
+        if session is None:
+            return
+        if outcome in ("done", "missed"):
+            self._state = StudyState(session.with_break(outcome == "done"),
+                                     self._state.last_subject, self._state.last_topic)
+        self._log(EventType.BREAK_ANSWERED, {"session_id": session.id, "kind": kind,
+                                             "outcome": outcome})
