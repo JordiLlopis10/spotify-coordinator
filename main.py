@@ -38,6 +38,7 @@ TICK_SECONDS = 0.25
 CONFIG_CHECK_SECONDS = 1.0  # cada cuánto se mira si config.json cambió (ventana o a mano)
 SETTINGS_CHECK_SECONDS = 5.0  # si la ventana nueva muere antes de esto, se abre la de Tk
 WATCHER_RETRY_SECONDS = 10.0  # reintento si SMTC no responde al arrancar
+STUDY_ERROR_REPEAT_SECONDS = 600.0  # el mismo fallo del asistente, como mucho una vez cada 10 min
 SUMMARY_DAYS = 30
 LOG_FILE = Path(__file__).with_name("spotify_coordinator.log")
 DASHBOARD_FILE = Path(__file__).with_name("estadisticas.html")
@@ -371,6 +372,21 @@ async def amain(files: AppFiles = AppFiles()) -> None:
         on_new_subject=remember_subject,
     )
 
+    study_error = ["", -STUDY_ERROR_REPEAT_SECONDS]  # último fallo del asistente y cuándo
+
+    def study_failed(exc: Exception) -> None:
+        """Un fallo inesperado del asistente no tumba la app (Spotify sigue): al log con su
+        traza y un aviso; si se repite en cada vuelta, solo de vez en cuando."""
+        text, now = f"{type(exc).__name__}: {exc}", time.monotonic()
+        if text == study_error[0] and now - study_error[1] < STUDY_ERROR_REPEAT_SECONDS:
+            return
+        first = text != study_error[0]
+        study_error[:] = [text, now]
+        log.error("Error en el asistente de estudio (la app sigue): %s", text, exc_info=exc)
+        if first:
+            notify("Asistente de estudio", "Algo falló; el resto de la app sigue. "
+                                           "Los detalles están en spotify_coordinator.log.")
+
     async def detect_class() -> None:
         """¿Hay una clase? Datos del vídeo + ventanas del navegador o de Zoom/Teams."""
         details = await watcher.video_details()
@@ -398,7 +414,10 @@ async def amain(files: AppFiles = AppFiles()) -> None:
         if cfg.system_tray:
             tray = start_tray(cfg)
         register_hotkeys(cfg)
-        study.startup()
+        try:
+            study.startup()
+        except Exception as exc:  # noqa: BLE001 - sin asistente, pero con Spotify
+            study_failed(exc)
         watcher_ready = await start_watcher()
         next_watcher_retry = time.monotonic() + WATCHER_RETRY_SECONDS
         log.info("Vigilando sesiones multimedia (vídeo: %s | música: %s). Para salir: "
@@ -425,17 +444,23 @@ async def amain(files: AppFiles = AppFiles()) -> None:
                     if new is not None:
                         reconfigure(new)
             controller.tick(now)
-            if study.enabled and watcher_ready and now >= next_detect:
-                next_detect = now + DETECT_SECONDS
-                await detect_class()
-            study.tick()
+            try:
+                if study.enabled and watcher_ready and now >= next_detect:
+                    next_detect = now + DETECT_SECONDS
+                    await detect_class()
+                study.tick()
+            except Exception as exc:  # noqa: BLE001 - el asistente no puede parar la app
+                study_failed(exc)
             try:
                 await asyncio.wait_for(stopping.wait(), TICK_SECONDS)
             except TimeoutError:
                 pass
         log.info("Saliendo (desde la bandeja).")
     finally:
-        study.shutdown()  # cierra la sesión y quita el bloqueo de webs (esperando)
+        try:
+            study.shutdown()  # cierra la sesión y quita el bloqueo de webs (esperando)
+        except Exception:  # noqa: BLE001 - que el resto se cierre igual
+            log.exception("No se pudo cerrar el asistente de estudio")
         hotkeys.stop()
         if tray is not None:
             tray.stop()

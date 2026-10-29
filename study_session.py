@@ -15,7 +15,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, Callable
 
-from config import UNCATEGORIZED, StudySettings, clean_name
+from config import UNCATEGORIZED, StudySettings, clean_domain, clean_exe, clean_name
 from gamification import focus_score
 from statistics_manager import EventType
 from storage import atomic_write_text, read_text_retrying
@@ -175,6 +175,13 @@ def save_state(state: StudyState, path: Path = STATE_PATH) -> bool:
 LogEvent = Callable[[EventType, dict[str, Any]], None]
 
 
+def sanitize_target(kind: str, target: str) -> str:
+    """Lo único que se guarda de una distracción: el dominio (sin ruta ni consulta) o el nombre
+    del .exe (sin carpeta). "?" si no se puede reducir a eso."""
+    clean = clean_domain(target) if kind == "website" else clean_exe(target)
+    return clean or "?"
+
+
 class StudySessionManager:
     """Una sesión como mucho. Registra los eventos y guarda el estado; no sabe nada de Tk,
     de Windows ni de cuándo hay vídeo: eso lo decide quien lo usa (StudyCoordinator)."""
@@ -288,7 +295,7 @@ class StudySessionManager:
             return
         self._state = replace(self._state, active=session.with_distraction(kind).seen(now))
         self._log(EventType.DISTRACTION_BLOCKED, {"session_id": session.id, "kind": kind,
-                                                 "target": target})
+                                                 "target": sanitize_target(kind, target)})
 
     def record_break_shown(self, kind: str) -> None:
         session = self._state.active

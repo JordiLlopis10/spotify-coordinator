@@ -288,31 +288,38 @@ real; donde el diseño y este plan difieran, manda este plan.
 
 ### Fase 6 — Datos, privacidad y errores
 
-- [ ] 20. Compatibilidad y migración
-  - [ ] 20.1 Un `config.json`, un `events.json` y un `stats.db` de la v1 funcionan sin cambios
+- [x] 20. Compatibilidad y migración
+  - [x] 20.1 Un `config.json`, un `events.json` y un `stats.db` de la v1 funcionan sin cambios
     (sin migración destructiva: los eventos nuevos se añaden a los de siempre)
-  - [ ]* 20.2 **Property 33** sobre ficheros reales de la v1; los tests de la v1 siguen pasando
+  - [x]* 20.2 **Property 33** sobre ficheros reales de la v1; los tests de la v1 siguen pasando
+    - _Nota: `tests/fixtures/v1` lo generó el código de la v1 (commit b81662f); `test_v1_compat.py`._
     - _Requisitos: 16.1–16.6_
 
-- [ ] 21. Privacidad
-  - [ ] 21.1 `sanitize_target`: solo dominio (sin ruta ni consulta) o nombre del .exe (sin ruta)
-  - [ ] 21.2 Borrar datos de estudio: quita los eventos de estudio de `events.json` (con el
+- [x] 21. Privacidad
+  - [x] 21.1 `sanitize_target`: solo dominio (sin ruta ni consulta) o nombre del .exe (sin ruta)
+  - [x] 21.2 Borrar datos de estudio: quita los eventos de estudio de `events.json` (con el
     mismo bloqueo entre procesos), `study_state.json` y la sección del hosts; conserva lo de
     Spotify
-  - [ ] 21.3 `test_privacy.py` ampliado: ningún módulo nuevo importa red; ni títulos ni URLs en
+  - [x] 21.3 `test_privacy.py` ampliado: ningún módulo nuevo importa red; ni títulos ni URLs en
     eventos, log ni exportación
     - _Requisitos: 17.1–17.6_
 
-- [ ] 22. Errores y recuperación
-  - [ ] 22.1 Hosts o tarea fallan → aviso y se sigue sin bloquear webs
-  - [ ] 22.2 Sesión interrumpida → recuperada al arrancar (5.4)
-  - [ ] 22.3 Todo error al log con contexto; aviso en la bandeja si afecta al usuario
+- [x] 22. Errores y recuperación
+  - [x] 22.1 Hosts o tarea fallan → aviso y se sigue sin bloquear webs
+  - [x] 22.2 Sesión interrumpida → recuperada al arrancar (5.4)
+  - [x] 22.3 Todo error al log con contexto; aviso en la bandeja si afecta al usuario
+    - _Nota: un fallo inesperado del asistente en el bucle de main.py va al log con su traza
+      (el mismo, como mucho cada 10 min) y avisa una vez; Spotify sigue funcionando._
     - _Requisitos: 19.1–19.6_
 
-- [ ] 23. Rendimiento
-  - [ ] 23.1 Medir con la app real: en reposo ≤ 0,1 %; con sesión y bloqueo ≤ 1 %; memoria
+- [x] 23. Rendimiento
+  - [x] 23.1 Medir con la app real: en reposo ≤ 0,1 %; con sesión y bloqueo ≤ 1 %; memoria
     ≤ 100 MB; cada comprobación de procesos ≤ 500 ms; dashboard de 90 días ≤ 2 s
     - _Requisitos: 18.1–18.6_
+    - _Medido el 29/10/2026 (12 núcleos, 120 s): en reposo 0,01 % (58 MB); sesión con bloqueo
+      0,05 % (0,56 % de un núcleo); pasada de procesos 11 ms (máx. 13); dashboard de 90 días con
+      ≈17 000 eventos 0,41 s. La primera pasada con `psutil.process_iter` tardaba ~1 s: la lista
+      de procesos sale ahora de una instantánea Toolhelp32 (~10 ms siempre)._
 
 ### Fase 7 — Pruebas de punta a punta
 

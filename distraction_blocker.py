@@ -56,14 +56,41 @@ class ProcInfo:
     name: str
 
 
-def _psutil_processes() -> list[ProcInfo]:
-    import psutil
+class _ProcessEntry(ctypes.Structure):  # PROCESSENTRY32W
+    _fields_ = [("dwSize", ctypes.c_ulong), ("cntUsage", ctypes.c_ulong),
+                ("th32ProcessID", ctypes.c_ulong), ("th32DefaultHeapID", ctypes.c_size_t),
+                ("th32ModuleID", ctypes.c_ulong), ("cntThreads", ctypes.c_ulong),
+                ("th32ParentProcessID", ctypes.c_ulong), ("pcPriClassBase", ctypes.c_long),
+                ("dwFlags", ctypes.c_ulong), ("szExeFile", ctypes.c_wchar * 260)]
 
-    out = []
-    for p in psutil.process_iter(["name"]):
-        name = p.info.get("name")
-        if name:
-            out.append(ProcInfo(p.pid, name))
+
+def _windows_processes() -> list[ProcInfo]:
+    """PID y nombre del .exe de cada proceso, con una instantánea de Windows (Toolhelp32).
+
+    ~10 ms siempre; `psutil.process_iter` tarda ~1 s la primera vez (crea un objeto por proceso).
+    """
+    from ctypes import wintypes
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    k32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+    k32.Process32FirstW.argtypes = k32.Process32NextW.argtypes = [
+        wintypes.HANDLE, ctypes.POINTER(_ProcessEntry)]
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    snapshot = k32.CreateToolhelp32Snapshot(0x2, 0)  # TH32CS_SNAPPROCESS
+    if snapshot in (None, wintypes.HANDLE(-1).value):
+        raise OSError(ctypes.get_last_error(), "CreateToolhelp32Snapshot falló")
+    out: list[ProcInfo] = []
+    try:
+        entry = _ProcessEntry()
+        entry.dwSize = ctypes.sizeof(entry)
+        ok = k32.Process32FirstW(snapshot, ctypes.byref(entry))
+        while ok:
+            if entry.szExeFile:
+                out.append(ProcInfo(entry.th32ProcessID, entry.szExeFile))
+            ok = k32.Process32NextW(snapshot, ctypes.byref(entry))
+    finally:
+        k32.CloseHandle(snapshot)
     return out
 
 
@@ -92,7 +119,7 @@ class AppBlocker:
     reabre solo)."""
 
     def __init__(self, on_blocked: Callable[[str], None],
-                 processes: Callable[[], Iterable[ProcInfo]] = _psutil_processes,
+                 processes: Callable[[], Iterable[ProcInfo]] = _windows_processes,
                  terminate: Callable[[int], bool] = _psutil_terminate,
                  clock: Callable[[], float] = time.monotonic) -> None:
         self._on_blocked = on_blocked

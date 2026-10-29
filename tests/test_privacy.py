@@ -103,3 +103,68 @@ def test_app_ids_cannot_forge_log_lines(monkeypatch, caplog):
     loop.close()
     assert all("\n" not in r.getMessage() for r in caplog.records)
     assert "evil.exe\\n12:00" in caplog.text
+
+
+# ---- v2.0: estudio (tarea 21) ---------------------------------------------------------------------
+@pytest.mark.parametrize("kind, target, expected", [
+    ("website", "https://www.Reddit.com/r/secreto?token=abc", "reddit.com"),
+    ("website", "reddit.com:443/ruta", "reddit.com"),
+    ("app", r"C:\Users\yo\Juegos\Discord.exe", "discord.exe"),
+    ("app", "steam", "steam.exe"),
+    ("website", "no es un dominio", "?"),
+    ("app", "a\nb.exe", "?"),
+])
+def test_sanitize_target_keeps_only_the_domain_or_exe(kind, target, expected):
+    from study_session import sanitize_target
+
+    assert sanitize_target(kind, target) == expected
+
+
+def test_study_never_stores_titles_urls_or_paths(tmp_path, caplog):
+    """Una sesión con títulos y rutas privadas: no aparecen ni en events.json, ni en el log, ni
+    en el CSV, ni en el dashboard."""
+    from config import BlockingSettings, Config, StudySettings
+    from study_stats import aggregate_study, export_study_csv
+    from test_study_coordinator import CAMPUS, Rig
+
+    cfg = Config(study=StudySettings(enabled=True, subjects=(("IA", ()),)),
+                 blocking=BlockingSettings(enabled=True, apps=("discord.exe",),
+                                           websites=("reddit.com",), block_websites=True))
+    secrets = ["secreto", "privado", "token", "Juegos", "Clase 4"]
+    with caplog.at_level(logging.DEBUG):
+        r = Rig(tmp_path, cfg)
+        r.titles = [("chrome.exe", "Clase 4: mi tema privado - campus - Google Chrome")]
+        r.coord.startup()
+        r.coord.detected(CAMPUS, True)
+        r.fake.answer_subject(("IA", ""))
+        r.titles = [("chrome.exe", "r/secreto: post privado?token=abc - reddit.com - Google Chrome")]
+        r.advance(30, step=6)
+        r.titles = []
+        r.coord.app_blocked(r"C:\Users\yo\Juegos\discord.exe")
+        r.advance(60)
+        r.coord.end_session(show_summary=False)
+        r.stats.flush()
+        export_study_csv(aggregate_study(r.stats.read_events()).records, tmp_path / "sesiones.csv")
+        r.stats.generate_html_dashboard(tmp_path / "dashboard.html", study=cfg)
+    targets = sorted(e.metadata["target"] for e in r.events(EventType.DISTRACTION_BLOCKED))
+    assert targets == ["discord.exe", "reddit.com"]
+    for name in ("events.json", "sesiones.csv", "dashboard.html"):
+        text = (tmp_path / name).read_text(encoding="utf-8-sig")
+        assert not [s for s in secrets if s in text], name
+    assert not [s for s in secrets if s in caplog.text]
+
+
+def test_study_state_file_keeps_no_titles(tmp_path):
+    from test_study_coordinator import CAMPUS, Rig
+
+    r = Rig(tmp_path)
+    r.titles = [("chrome.exe", "Clase privada - Google Chrome")]
+    r.coord.startup()
+    r.coord.detected(CAMPUS, True)
+    r.fake.answer_subject(("IA", "Redes"))
+    r.advance(120)
+    state = json.loads((tmp_path / "study_state.json").read_text(encoding="utf-8"))
+    assert set(state["active"]) <= {"id", "subject", "topic", "platform", "started_at", "last_seen",
+                                    "manual", "app_distractions", "website_distractions",
+                                    "breaks_done", "breaks_missed"}
+    assert "privada" not in json.dumps(state)

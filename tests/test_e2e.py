@@ -443,3 +443,28 @@ def main_stats_events(app):
     from statistics_manager import StatisticsManager
 
     return StatisticsManager(app.files.events, app.files.db).read_events()
+
+
+def test_a_broken_study_assistant_does_not_stop_spotify(make_app, monkeypatch):
+    """22.3: un fallo inesperado del asistente va al log (una vez) con un aviso, y la app sigue
+    pausando y reanudando Spotify."""
+    def broken(*args):
+        raise RuntimeError("detector roto")
+
+    monkeypatch.setattr(main.platforms, "detect", broken)
+    app = make_app(study_config_text())
+    app.expect_error("Error en el asistente de estudio")
+    spotify = app.smtc.add_session("Spotify.exe", PLAYING, title="Canción", artist="Grupo")
+    chrome = app.smtc.add_session("chrome.exe", PAUSED)
+    app.start()
+    wait_for(lambda: "detector roto" in app.caplog.text, timeout=15, what="el fallo en el log")
+    chrome.set_status(PLAYING)
+    wait_for(lambda: spotify.status == PAUSED, what="que Spotify se pause igualmente")
+    chrome.set_status(PAUSED)
+    app.harness.wait_shown(timeout=5)
+    app.harness.click("main")
+    wait_for(lambda: spotify.status == PLAYING, what="que Spotify reanude")
+    time.sleep(6)  # otra vuelta de detección con el mismo fallo: no se repite
+    failures = [r for r in app.caplog.records if "Error en el asistente" in r.getMessage()]
+    assert len(failures) == 1 and failures[0].exc_info is not None  # con su traza
+    assert [t for t, _ in app.notices].count("Asistente de estudio") == 1

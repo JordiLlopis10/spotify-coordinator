@@ -172,8 +172,12 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
     botón, sin robar el foco), resumen y continuar sesión; todo sobre `dnd_dialogs.Card`.
   - Bandeja con estudio: gris sin sesión, verde estudiando, amarillo recordatorio o DND;
     menú Empezar (submenú dinámico de asignaturas)/Terminar, «Hoy» y «Racha».
-  - `distraction_blocker.py`: `AppBlocker` (hilo con psutil cada `check_seconds`, `PROTECTED`
-    nunca, ni esta app; una app que se reabre cuenta una vez por minuto). Webs: `HostsBlocker`
+  - `distraction_blocker.py`: `AppBlocker` (hilo cada `check_seconds`; la lista de procesos
+    sale de una instantánea Toolhelp32, ~10 ms, porque `psutil.process_iter` tarda ~1 s la
+    primera vez; psutil solo para cerrar. `PROTECTED` nunca, ni esta app; una app que se reabre
+    cuenta una vez por minuto). De una distracción solo se guarda el dominio o el .exe
+    (`study_session.sanitize_target`). Un fallo inesperado del asistente en el bucle de main.py
+    va al log con su traza y un aviso, y Spotify sigue (`study_failed`). Webs: `HostsBlocker`
     escribe `blocking_request.json` y lanza la tarea `SpotifyCoordinator-Hosts`
     (`schtasks /Run`), que ejecuta `hosts_helper.ps1` **desde Program Files** con privilegios
     (instalada una vez con UAC por `hosts_task.ps1`; nunca un .py de la carpeta de la app:
@@ -207,14 +211,16 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
   `test_e2e.py` (marca `e2e`): `amain()` entero en un hilo con MockSMTC, carpeta temporal, diálogos
   sustituidos, reloj de main adelantable y atajos Ctrl+Alt+Shift+F22/F23 (no chocan con la copia
   real de la app, que tiene Ctrl+Alt+S). `test_dashboard_render.py` (marca `visual`): abre el
-  dashboard en Chrome headless y falla con cualquier mensaje de consola.
+  dashboard en Chrome headless y falla con cualquier mensaje de consola. `test_v1_compat.py`:
+  `tests/fixtures/v1` (config.json, events.json y stats.db escritos por el código de la v1,
+  commit b81662f) siguen funcionando sin cambios (por eso el .gitignore ancla `/events.json`).
 
 Flujo: eventos WinRT (otros hilos) → `call_soon_threadsafe` → `MediaWatcher.refresh()` →
 `Controller.update(snapshot, now)` → `Actions` (ui.show/hide, pause/play Spotify).
 
 ## Comandos
 ```powershell
-.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 746 a 29/10/2026)
+.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 764 a 29/10/2026)
 .\.venv\Scripts\python -m pytest -q -m "not visual and not e2e"   # rápido
 .\.venv\Scripts\python -m pytest -q --cov    # cobertura (.coveragerc)
 .\run.bat --debug                            # ejecutar con logs detallados

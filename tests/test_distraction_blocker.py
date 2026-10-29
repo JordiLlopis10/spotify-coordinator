@@ -366,3 +366,17 @@ def test_change_task_asks_windows_for_permission(monkeypatch):
     assert "-Action Install" in args and f'"{db.INSTALLER_SOURCE}"' in args
     assert f'-Request "{db.REQUEST_FILE}"' in args
     assert db.change_task(install=False) and "-Action Uninstall" in calls[1][3]
+
+
+def test_a_real_scan_takes_less_than_half_a_second():
+    """18.4: cada comprobación de procesos ≤ 500 ms (con todos los procesos reales del PC)."""
+    import time
+
+    blocker = AppBlocker(lambda name: None)
+    blocker.update(["zz-no-existe.exe"], 2)
+    slowest = 0.0
+    for _ in range(5):
+        start = time.perf_counter()
+        assert blocker.scan_once() == []
+        slowest = max(slowest, time.perf_counter() - start)
+    assert slowest < 0.5
