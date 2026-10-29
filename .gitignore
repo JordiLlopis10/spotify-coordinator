@@ -21,3 +21,5 @@ htmlcov/
 tests/visual/failed/
 study_state.json
 study_state.json.corrupt
+blocking_request.json
+blocking_result.json

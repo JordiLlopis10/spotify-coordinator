@@ -185,32 +185,38 @@ real; donde el diseño y este plan difieran, manda este plan.
 
 ### Fase 3 — Bloqueo de distracciones
 
-- [ ] 10. Apps (`distraction_blocker.py`)
-  - [ ] 10.1 `PROTECTED` (svchost, explorer, dwm, csrss, winlogon, lsass, services, la propia
+- [x] 10. Apps (`distraction_blocker.py`)
+  - [x] 10.1 `PROTECTED` (svchost, explorer, dwm, csrss, winlogon, lsass, services, la propia
     app y su Python…) y `should_terminate(name, blocklist)`
-  - [ ] 10.2 Hilo de vigilancia con psutil cada `check_seconds` mientras haya sesión; cierra
+  - [x] 10.2 Hilo de vigilancia con psutil cada `check_seconds` mientras haya sesión; cierra
     los procesos de la lista (terminate y, si no responde, kill), registra la distracción con
     el nombre del .exe y avisa
-  - [ ] 10.3 Sin permiso para cerrar un proceso: se registra como intento y se sigue
-  - [ ]* 10.4 **Property 10: un proceso protegido nunca se cierra, esté o no en la lista.**
+  - [x] 10.3 Sin permiso para cerrar un proceso: se registra como intento y se sigue
+  - [x]* 10.4 **Property 10: un proceso protegido nunca se cierra, esté o no en la lista.**
     Tests con procesos falsos y uno real (un `python -c "sleep"` lanzado por el test)
     - _Requisitos: 4.1–4.6, 18.4, 19.2_
 
-- [ ] 11. Webs
-  - [ ] 11.1 Funciones puras: validar dominios y patrones, `matches(domain, pattern)`
+- [x] 11. Webs
+  - [x] 11.1 Funciones puras: validar dominios y patrones, `matches(domain, pattern)`
     (subdominios y `*`), generar y quitar la sección marcada del hosts sin tocar el resto
-  - [ ] 11.2 `hosts_helper.py` (lo ejecuta la tarea con privilegios): lee la lista de
+  - [x] 11.2 `hosts_helper.ps1` (lo ejecuta la tarea con privilegios): lee la lista de
     `blocking_request.json`, vuelve a validar cada dominio, escribe el hosts con copia de
     seguridad y escritura atómica, y vacía la caché DNS (`ipconfig /flushdns`)
-  - [ ] 11.3 Instalar y desinstalar la tarea programada (`schtasks`, pidiendo permiso con UAC
+    - **PowerShell y no Python, por seguridad:** la tarea ejecuta el PowerShell de Windows
+      con el script copiado a `C:\Program Files\SpotifyCoordinator\` (solo escriben los
+      administradores). Un script o un Python de la carpeta de la app (escribible por el
+      usuario) dejaría a cualquier programa ejecutar código con privilegios sin UAC.
+      La app solo pasa datos (JSON), que el script revalida; no sigue enlaces simbólicos.
+  - [x] 11.3 Instalar y desinstalar la tarea programada (`schtasks`, pidiendo permiso con UAC
     una sola vez) desde la ventana de configuración; comprobar si está instalada
-  - [ ] 11.4 Al empezar la sesión se aplica y al acabar se quita; al arrancar la app se limpia
+  - [x] 11.4 `HostsBlocker.apply/remove` (al empezar y al acabar la sesión; la llamada desde
+    la sesión y la limpieza al arrancar se conectan en la fase 4); al arrancar la app se limpia
     una sección que hubiera quedado. Si algo falla: aviso y la sesión sigue sin bloquear webs
-  - [ ]* 11.5 **Property 6: subdominios.** **Property 7: comodines.** **Property 8: aplicar y
+  - [x]* 11.5 **Property 6: subdominios.** **Property 7: comodines.** **Property 8: aplicar y
     quitar deja el hosts exactamente como estaba.** Tests con un hosts temporal (nunca el real)
     - _Requisitos: 3.1–3.8, 19.3_
 
-- [ ] 12. Punto de control 3
+- [x] 12. Punto de control 3
   - Probado con un proceso real y un hosts falso; el hosts real no se toca en los tests.
 
 ### Fase 4 — Integración en la app
