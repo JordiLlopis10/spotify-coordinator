@@ -98,7 +98,15 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
 - `statistics_manager.py` — `StatisticsManager`: `events.json` (JSON Lines) es la fuente de verdad;
   `stats.db` se recalcula entero (idempotente; corrupta → `.corrupt` y se recrea). Solo metadata
   `video_app`/`decision_time`/`mode`. `start()/stop()` del hilo de lotes; CSV y dashboard HTML
-  (no se regenera si events.json, el día y el periodo no cambiaron).
+  (no se regenera si events.json, el día, el periodo y la plantilla no cambiaron).
+- `dashboard_template.html` — la página del dashboard (rediseño 29/10/2026, oscuro por defecto +
+  claro). Python solo sustituye `/*__DATA__*/null` por `{generated, default, ranges: {"7","30",
+  "90": dashboard_range()}}`; los cálculos se hacen en Python (`dashboard_range`), el JS solo
+  pinta: gráficos SVG propios (sin Chart.js ni nada externo), tooltips con ratón y flechas,
+  vista de tabla, periodo y tema recordados en localStorage. Paleta validada con el validador de
+  dataviz: aceptados verde #19a34a/#138a3d, descartados violeta #9085e9/#6250d6, sin respuesta
+  gris (verde+naranja fallaba con deuteranopia). "Se cerraron solos" = mostrados − decididos
+  (el vídeo siguió, No molestar, app cerrada): no hay evento propio, se deriva.
 - `storage.py` — `atomic_write_text()` (temporal + `os.replace`), para todo fichero que se reescribe.
 - `system_tray.py` — `SystemTrayIcon` (pystray en hilo propio + hilo de refresco cada 15 s):
   icono verde/amarillo/rojo, tooltip con minutos restantes, menú (estado, reanudar, No molestar,
@@ -114,8 +122,7 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
 - `hotkeys.py` — `HotkeyManager` (RegisterHotKey en un hilo con su bucle de mensajes);
   `normalize_hotkey("Alt+Ctrl+S")` → `"ctrl+alt+s"`, `format_hotkey()` para mostrarlo.
 - `dnd_dialogs.py` — diálogos de "Otra duración…" (minutos) y "Hasta las…" (acepta 18:30, 9.05, 18h).
-- Plan y estado por tareas en `.kiro/specs/enhanced-features-pack/tasks.md` (fases 1-9 hechas).
-  Pendiente pedido por el usuario: rediseño del dashboard (tarea 25), futurista pero claro.
+- Plan y estado por tareas en `.kiro/specs/enhanced-features-pack/tasks.md` (fases 1-9 y tarea 25 hechas).
 - Relojes: `Controller` usa `time.monotonic()`; DND y estadísticas usan `time.time()` (se persisten).
 - `install_startup.py` — acceso directo en Startup (`--remove` para quitarlo).
 - `run.bat` (con consola, acepta `--debug`) / `run_silent.bat` (pythonw).
@@ -136,14 +143,15 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
   emergente real, Property 9), `test_privacy.py`, `test_backward_compat.py` (config.json de main).
   `test_e2e.py` (marca `e2e`): `amain()` entero en un hilo con MockSMTC, carpeta temporal, diálogos
   sustituidos, reloj de main adelantable y atajos Ctrl+Alt+Shift+F22/F23 (no chocan con la copia
-  real de la app, que tiene Ctrl+Alt+S).
+  real de la app, que tiene Ctrl+Alt+S). `test_dashboard_render.py` (marca `visual`): abre el
+  dashboard en Chrome headless y falla con cualquier mensaje de consola.
 
 Flujo: eventos WinRT (otros hilos) → `call_soon_threadsafe` → `MediaWatcher.refresh()` →
 `Controller.update(snapshot, now)` → `Actions` (ui.show/hide, pause/play Spotify).
 
 ## Comandos
 ```powershell
-.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 451 a 28/10/2026)
+.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 454 a 29/10/2026)
 .\.venv\Scripts\python -m pytest -q -m "not visual and not e2e"   # rápido
 .\.venv\Scripts\python -m pytest -q --cov    # cobertura (.coveragerc)
 .\run.bat --debug                            # ejecutar con logs detallados

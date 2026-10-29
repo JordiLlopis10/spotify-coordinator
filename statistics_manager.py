@@ -22,7 +22,6 @@ from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, timedelta
 from enum import Enum
 from pathlib import Path
-from string import Template
 from typing import Any, Callable, Iterable
 
 from storage import atomic_write_text
@@ -38,7 +37,9 @@ ALLOWED_METADATA: dict[str, type | tuple[type, ...]] = {
     "mode": str,
 }
 MAX_TEXT = 100  # longitud máxima de un valor de texto en la metadata
-CHART_JS = "https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"
+DASHBOARD_TEMPLATE = Path(__file__).with_name("dashboard_template.html")
+DASHBOARD_RANGES = (7, 30, 90)  # periodos que se pueden elegir en la página
+DASHBOARD_TOP_APPS = 5          # el resto se agrupa en "Otras"
 
 
 class EventType(Enum):
@@ -191,6 +192,30 @@ def summarize(days: Iterable[DayStats]) -> StatsSummary:
         most_active_hour=hours.index(max(hours)) if max(hours) > 0 else None,
         dnd_usage_count=sum(d.dnd_enabled for d in days),
     )
+
+
+def dashboard_range(by_date: dict[str, DayStats], today: date, days: int) -> dict[str, Any]:
+    """Datos de la página para los últimos `days` días (hoy incluido).
+
+    `daily` trae todos los días, también los vacíos, para que el eje del tiempo sea continuo.
+    """
+    dates = [(today - timedelta(days=days - 1 - i)).isoformat() for i in range(days)]
+    stats = [by_date.get(d) or DayStats(d) for d in dates]
+    apps: Counter[str] = Counter()
+    for d in stats:
+        apps.update(d.video_app_usage)
+    ranked = sorted(apps.items(), key=lambda kv: (-kv[1], kv[0]))
+    top = [list(kv) for kv in ranked[:DASHBOARD_TOP_APPS]]
+    rest = sum(n for _, n in ranked[DASHBOARD_TOP_APPS:])
+    return {
+        "days": days,
+        "summary": asdict(summarize(stats)),
+        "daily": [{"date": d.date, "shows": d.button_shows, "accepts": d.accepts,
+                   "dismissals": d.dismissals, "timeouts": d.timeouts,
+                   "video_hours": round(d.total_active_seconds / 3600, 2)} for d in stats],
+        "hours": [sum(d.hourly_shows[h] for d in stats) for h in range(24)],
+        "apps": top + ([["Otras", rest]] if rest else []),
+    }
 
 
 def format_summary(s: StatsSummary, days: int) -> str:
@@ -481,30 +506,29 @@ class StatisticsManager:
         dnd.add_listener(listener)
 
     def generate_html_dashboard(self, output_path: Path | str, days: int = 30) -> bool:
-        """Página autónoma con Chart.js (CDN). Los datos van incrustados: no se envía nada.
+        """Página autónoma (dashboard_template.html): gráficos en SVG dibujados por la propia
+        página, sin librerías ni nada que descargar. Los datos van incrustados para los
+        periodos de DASHBOARD_RANGES (más `days`, que es el que se ve al abrirla).
 
-        Si nada cambió desde la última vez (mismos eventos, día y periodo) y la página sigue
-        ahí, no se vuelve a generar. Devuelve True si se escribió.
+        Si nada cambió desde la última vez (mismos eventos, día, periodo y plantilla) y la
+        página sigue ahí, no se vuelve a generar. Devuelve True si se escribió.
         """
         output_path = Path(output_path)
         key = (output_path.resolve(), days, self._events_signature(),
-               date.fromtimestamp(self._clock()))
+               date.fromtimestamp(self._clock()), DASHBOARD_TEMPLATE.stat().st_mtime_ns)
         if key == self._dashboard_key and output_path.exists():
             return False
-        daily = self.daily_stats(days)
-        summary = summarize(daily)
-        hours = [sum(d.hourly_shows[h] for d in daily) for h in range(24)]
+        ranges = sorted({*DASHBOARD_RANGES, days})
+        today = date.fromtimestamp(self._clock())
+        by_date = {d.date: d for d in self.daily_stats(max(ranges))}
         data = {
-            "days": days,
             "generated": datetime.fromtimestamp(self._clock()).strftime("%Y-%m-%d %H:%M"),
-            "summary": asdict(summary),
-            "daily": [{"date": d.date, "shows": d.button_shows, "accepts": d.accepts,
-                       "dismissals": d.dismissals, "timeouts": d.timeouts} for d in daily],
-            "hours": hours,
+            "default": days,
+            "ranges": {str(n): dashboard_range(by_date, today, n) for n in ranges},
         }
         payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
-        html = _DASHBOARD.substitute(chart_js=CHART_JS, data=payload)
-        atomic_write_text(output_path, html)
+        template = DASHBOARD_TEMPLATE.read_text(encoding="utf-8")
+        atomic_write_text(output_path, template.replace("/*__DATA__*/null", payload, 1))
         self._dashboard_key = key
         return True
 
@@ -516,94 +540,3 @@ class StatisticsManager:
         except OSError:
             return None
         return st.st_mtime_ns, st.st_size
-
-
-_DASHBOARD = Template("""<!doctype html>
-<html lang="es">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Spotify Coordinator · Estadísticas</title>
-<script src="$chart_js"></script>
-<style>
-  :root { --bg: #f6f6f4; --card: #fff; --fg: #191414; --muted: #6a6a6a; --line: #e2e2de; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #121212; --card: #1e1e1e; --fg: #f1f1f1; --muted: #a7a7a7; --line: #333; }
-  }
-  body { margin: 0; padding: 24px 16px; background: var(--bg); color: var(--fg);
-         font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }
-  main { max-width: 960px; margin: 0 auto; }
-  h1 { font-size: 22px; margin: 0 0 4px; }
-  .sub { color: var(--muted); margin: 0 0 20px; }
-  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
-  .tile, .chart { background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
-  .tile { padding: 12px 14px; }
-  .tile b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
-  .tile span { color: var(--muted); font-size: 13px; }
-  .chart { padding: 14px; margin-top: 16px; }
-  .chart h2 { font-size: 15px; margin: 0 0 10px; }
-  .empty { color: var(--muted); }
-</style>
-</head>
-<body>
-<main>
-  <h1>Estadísticas de uso</h1>
-  <p class="sub" id="sub"></p>
-  <div class="tiles" id="tiles"></div>
-  <div class="chart"><h2>Decisiones por día</h2><canvas id="daily" height="110"></canvas></div>
-  <div class="chart"><h2>Botones mostrados por hora del día</h2><canvas id="hours" height="90"></canvas></div>
-</main>
-<script>
-const DATA = $data;
-const s = DATA.summary;
-document.getElementById("sub").textContent =
-  "Últimos " + DATA.days + " días · generado " + DATA.generated;
-const tiles = [
-  ["Botones mostrados", s.total_button_shows],
-  ["Aceptados", s.total_accepts],
-  ["Descartados", s.total_dismissals],
-  ["Sin respuesta", s.total_timeouts],
-  ["Tasa de aceptación", (s.accept_rate * 100).toFixed(0) + " %"],
-  ["Decisión media", s.avg_decision_time_seconds.toFixed(1) + " s"],
-  ["Tiempo de vídeo", s.total_active_time_hours.toFixed(1) + " h"],
-  ["App de vídeo", s.most_used_video_app ?? "—"],
-  ["Hora más activa", s.most_active_hour === null ? "—" : s.most_active_hour + ":00"],
-  ["No molestar", s.dnd_usage_count],
-];
-const box = document.getElementById("tiles");
-for (const [label, value] of tiles) {
-  const el = document.createElement("div");
-  el.className = "tile";
-  const b = document.createElement("b"); b.textContent = value;
-  const span = document.createElement("span"); span.textContent = label;
-  el.append(b, span); box.append(el);
-}
-if (window.Chart) {
-  const muted = getComputedStyle(document.body).getPropertyValue("--muted");
-  Chart.defaults.color = muted;
-  new Chart(document.getElementById("daily"), {
-    type: "bar",
-    data: { labels: DATA.daily.map(d => d.date), datasets: [
-      { label: "Aceptados", data: DATA.daily.map(d => d.accepts), backgroundColor: "#1db954" },
-      { label: "Descartados", data: DATA.daily.map(d => d.dismissals), backgroundColor: "#8a8a8a" },
-      { label: "Sin respuesta", data: DATA.daily.map(d => d.timeouts), backgroundColor: "#c9c9c4" },
-    ]},
-    options: { scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true,
-               ticks: { precision: 0 } } } },
-  });
-  new Chart(document.getElementById("hours"), {
-    type: "bar",
-    data: { labels: DATA.hours.map((_, h) => h + "h"),
-            datasets: [{ label: "Botones mostrados", data: DATA.hours, backgroundColor: "#1db954" }] },
-    options: { plugins: { legend: { display: false } },
-               scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } },
-  });
-} else {
-  for (const c of document.querySelectorAll(".chart")) {
-    c.insertAdjacentHTML("beforeend", '<p class="empty">Gráficos no disponibles sin conexión.</p>');
-  }
-}
-</script>
-</body>
-</html>
-""")

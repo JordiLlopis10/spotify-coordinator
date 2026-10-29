@@ -60,7 +60,10 @@ app lo relee a los 2 s (si está a medio escribir, espera a que sea válido).
 
 Se cuentan botones mostrados, aceptados, descartados y sin respuesta, el tiempo que tardas en
 decidir, el tiempo de vídeo, la app más usada, la hora más activa y los usos de No molestar.
-Bandeja → **Estadísticas…** (resumen de 30 días) o **Abrir dashboard…** (página con gráficos).
+Bandeja → **Estadísticas…** (resumen de 30 días) o **Abrir dashboard…**: una página con la tasa
+de aceptación, las cifras clave y gráficos por día, por hora y por app, para los últimos 7, 30
+o 90 días. Tema oscuro o claro (botón arriba a la derecha), tooltips con el ratón o las flechas
+del teclado, y cada gráfico se puede ver también como tabla.
 En la pestaña Estadísticas de la configuración: exportar a CSV, guardar el dashboard donde
 quieras y borrar los eventos más antiguos que el periodo de conservación.
 
@@ -111,8 +114,8 @@ Avanzado.
 - Las estadísticas solo guardan la hora de cada evento, qué app de vídeo era (`chrome`), cuánto
   tardaste en decidir y el modo de No molestar. Nada de títulos de vídeos ni de canciones (la
   canción se muestra en el botón pero no se guarda ni se escribe en el log).
-- `estadisticas.html` lleva los datos dentro; lo único que descarga el navegador es la librería
-  de gráficos Chart.js. Desactivar estadísticas: Configuración → Estadísticas (lo ya guardado
+- `estadisticas.html` lleva los datos y los gráficos dentro: funciona sin internet y no descarga
+  ni envía nada. Desactivar estadísticas: Configuración → Estadísticas (lo ya guardado
   se conserva). Para borrarlo todo: cierra la app y elimina `events.json` y `stats.db`.
 - Los textos de `config.json` se validan: app ids y texto del botón de una sola línea (un salto
   de línea podría escribir líneas falsas en el log); si no valen, se usa el valor por defecto.

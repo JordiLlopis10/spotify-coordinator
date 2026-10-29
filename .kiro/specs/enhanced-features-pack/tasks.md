@@ -677,9 +677,13 @@ The implementation uses Python with type hints throughout, maintaining consisten
   - Ask the user if questions arise or if ready for deployment
   - Hecho: 451 tests, cobertura 94 % (main.py 83 %), README reescrito.
 
-- [ ] 25. Rediseño visual del dashboard de estadísticas (pedido por el usuario, 28/10/2026)
+- [x] 25. Rediseño visual del dashboard de estadísticas (pedido por el usuario, 28/10/2026)
   - Aspecto mucho más futurista y moderno, pero intuitivo y claro
   - Afecta a generate_html_dashboard (estadisticas.html); confirmar alcance al empezar
+  - Hecho (29/10/2026): dashboard_template.html, oscuro por defecto + claro; cifra principal
+    (tasa de aceptación) con barra de reparto, 6 cifras, decisiones por día, por hora y apps;
+    filtro 7/30/90 días; SVG propio sin dependencias (funciona sin internet); tooltips con
+    ratón y teclado; vista de tabla; móvil. Paleta validada (CVD y contraste).
 
 ## Notes
 

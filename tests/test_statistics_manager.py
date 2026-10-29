@@ -426,6 +426,11 @@ def test_export_csv_to_bad_path_raises(tmp_path):
         stats.export_csv(tmp_path / "no_existe" / "export.csv")
 
 
+def dashboard_data(html):
+    start = html.index("const DATA = ") + len("const DATA = ")
+    return json.loads(html[start:html.index(";\n", start)])
+
+
 def test_html_dashboard(tmp_path):
     stats, clock = make(tmp_path)
     scenario(stats, clock)
@@ -433,13 +438,37 @@ def test_html_dashboard(tmp_path):
     out = tmp_path / "dashboard.html"
     stats.generate_html_dashboard(out)
     html = out.read_text(encoding="utf-8")
-    assert "chart.js@4.4.1" in html
-    assert '"total_button_shows": 3' in html
+    assert "/*__DATA__*/" not in html
     assert "</script><b>" not in html  # el JSON incrustado no puede cerrar el <script>
-    start = html.index("const DATA = ") + len("const DATA = ")
-    data = json.loads(html[start:html.index(";\n", start)])
-    assert data["hours"][10] == 2
-    assert [d["date"] for d in data["daily"]] == ["2026-06-09", "2026-06-10"]
+    data = dashboard_data(html)
+    assert data["default"] == 30
+    assert sorted(data["ranges"], key=int) == ["7", "30", "90"]
+    month = data["ranges"]["30"]
+    assert month["summary"]["total_button_shows"] == 3
+    assert month["hours"][10] == 2
+    # todos los días del periodo, también los vacíos, terminando hoy
+    assert len(month["daily"]) == 30
+    assert [d["date"] for d in month["daily"][-2:]] == ["2026-06-09", "2026-06-10"]
+    assert sum(d["shows"] for d in month["daily"]) == 3
+    assert month["apps"][0] == ["chrome", 2]
+
+
+def test_dashboard_ranges_and_other_apps(tmp_path):
+    stats, clock = make(tmp_path)
+    for i, app in enumerate(["a", "b", "c", "d", "e", "f", "g"]):
+        for _ in range(7 - i):
+            log_at(stats, clock, T0 - 20 * 86400, E.VIDEO_STARTED, video_app=app)
+    log_at(stats, clock, T0, E.BUTTON_SHOWN)
+    clock.t = T0
+    out = tmp_path / "dashboard.html"
+    stats.generate_html_dashboard(out, days=14)
+    data = dashboard_data(out.read_text(encoding="utf-8"))
+    assert data["default"] == 14 and "14" in data["ranges"]  # el pedido se añade a los fijos
+    assert data["ranges"]["7"]["apps"] == []  # los vídeos fueron hace 20 días
+    apps = data["ranges"]["30"]["apps"]
+    assert apps[:5] == [["a", 7], ["b", 6], ["c", 5], ["d", 4], ["e", 3]]
+    assert apps[5] == ["Otras", 2 + 1]
+    assert data["ranges"]["7"]["summary"]["total_button_shows"] == 1
 
 
 

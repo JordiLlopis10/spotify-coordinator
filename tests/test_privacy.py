@@ -16,7 +16,7 @@ import dnd_manager
 import main
 import statistics_manager
 from mock_smtc import PAUSED, PLAYING, MockSMTC, settle
-from statistics_manager import CHART_JS, EventType, StatisticsManager
+from statistics_manager import EventType, StatisticsManager
 
 APP_MODULES = sorted(p for p in ROOT.glob("*.py") if not p.name.startswith("test_"))
 NETWORK = {"socket", "ssl", "http", "urllib", "requests", "httpx", "aiohttp", "ftplib",
@@ -37,16 +37,17 @@ def test_no_module_can_send_data_over_the_network(path):
     assert not NETWORK & set(imported_modules(path))
 
 
-def test_dashboard_only_loads_chart_js(tmp_path):
-    """La página lleva los datos dentro; lo único que pide a internet es la librería."""
+def test_dashboard_never_goes_online(tmp_path):
+    """La página lleva datos y gráficos dentro: no descarga nada ni envía nada."""
     stats = StatisticsManager(tmp_path / "events.json", tmp_path / "stats.db")
     stats.log_event(EventType.BUTTON_SHOWN, {"video_app": "chrome"})
     out = tmp_path / "dashboard.html"
     stats.generate_html_dashboard(out)
     html = out.read_text(encoding="utf-8")
     urls = set(re.findall(r"https?://[^\s\"'<>)]+", html))
-    assert urls == {CHART_JS}
-    for api in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "<form", "<img"):
+    assert urls == {"http://www.w3.org/2000/svg"}  # el espacio de nombres de SVG, no una descarga
+    for api in ("fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "<form", "<img",
+                "<script src", "<link", "@import", "url(http", "import("):
         assert api not in html
 
 
