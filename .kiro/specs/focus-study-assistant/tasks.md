@@ -1,726 +1,366 @@
-# Implementation Plan: Focus Study Assistant
+# Implementation Plan: Focus Study Assistant (v2.0)
 
 ## Overview
 
-This plan transforms Spotify Coordinator into Focus Study Assistant by adding six new components for study session management, distraction blocking, wellness monitoring, gamification, and enhanced statistics. The implementation preserves all existing functionality (454 tests, 94% coverage) and maintains the proven architecture (controller/watcher/UI separation).
+Convierte Spotify Coordinator en un asistente de estudio: sesiones de estudio por asignatura y
+tema, detección de plataformas educativas, bloqueo de distracciones (apps y webs), recordatorios
+de bienestar, objetivos, rachas, logros, puntuación de enfoque y estadísticas de estudio.
 
-**Implementation Strategy:**
-- Build incrementally on existing modules (config.py, statistics_manager.py, controller.py, ui.py)
-- Core logic separated from system integration for testability
-- Property-based testing for mathematical calculations and invariants
-- New features disabled by default for backwards compatibility
+Parte del código de la v1 tal como está en `main` (476 tests, 94 % de cobertura), no del que
+describía el diseño original. Todo lo nuevo está **desactivado por defecto**: sin configurar,
+la app se comporta exactamente igual que la v1 (requisito 16.5).
 
-**Programming Language:** Python (existing codebase)
+Lenguaje: Python 3.12 (el del proyecto). Tests: pytest + hypothesis (ya instalados).
+
+## Decisiones de adaptación al código actual
+
+El diseño de Kiro se escribió sobre una versión anterior. Estas decisiones lo ajustan al código
+real; donde el diseño y este plan difieran, manda este plan.
+
+1. **Configuración en `config.json`, no en `study_config.json`.** Cuatro secciones nuevas
+   (`study`, `blocking`, `wellness`, `goals`) como dataclasses congeladas en `config.py`, con la
+   misma validación permisiva de la v1. Así funcionan sin código nuevo la recarga en caliente,
+   la recuperación de un config dañado, la validación de la ventana y la exportación (14.6, 14.7).
+2. **`events.json` sigue siendo la única fuente de verdad.** Rachas, objetivos, logros y totales
+   por asignatura se **recalculan** a partir de los eventos (como ya hace `stats.db`), en vez de
+   guardarse en `achievements.json`, `streaks.json` y `goals.json`. Así no se pueden
+   desincronizar y un borrado selectivo es trivial. Solo hay un fichero de estado nuevo:
+   `study_state.json` (sesión activa, para recuperarla tras un cierre inesperado, y última
+   asignatura y tema elegidos).
+3. **La ventana de configuración es la web** (`settings.html` + `settings_window.py`). Las
+   secciones nuevas (Estudio, Bloqueo, Bienestar, Objetivos) van ahí. La ventana Tk de respaldo
+   (`config_gui.py`) conserva las opciones de la v1 y no gana pestañas nuevas.
+4. **Detección de plataformas sin URL.** Windows (SMTC) solo da el app id («chrome.exe») y el
+   título del vídeo. La plataforma se deduce del título del vídeo y de los títulos de las
+   ventanas del navegador («… - Moodle», «Udemy», «Coursera», «Campus virtual»…), más los
+   procesos de las apps de escritorio (Zoom, Teams). Los títulos se comparan en memoria y
+   **nunca se guardan ni se escriben en el log** (17.3). Prioridad: campus Moodle o Canvas,
+   Udemy y Coursera, que son las plataformas del usuario.
+5. **Bloqueo de webs con una tarea programada.** Editar el fichero hosts exige permisos de
+   administrador y la app no los tiene. Al activar el bloqueo de webs, Windows pide permiso
+   **una sola vez** (UAC) y se crea una tarea programada con privilegios
+   (`SpotifyCoordinator-Hosts`). Después la app la lanza sin avisos al empezar y al acabar cada
+   sesión. El ayudante (`hosts_helper.py`) solo escribe o quita su propia sección marcada del
+   hosts y solo con dominios validados (`[a-z0-9.-]`), así que la tarea no da más poder que ese
+   (3.6, 3.8). Además, al arrancar la app se limpia una sección que hubiera quedado de una
+   sesión mal cerrada. La «página de aviso» del 3.3 no se hace: exigiría un servidor web local
+   en el puerto 80 y los sitios HTTPS darían error de certificado. En su lugar se muestra una
+   notificación de la app.
+6. **Bloqueo de apps con psutil** (dependencia nueva), comprobando cada 2 s en un hilo propio y
+   con una lista de procesos del sistema que nunca se tocan (4.6).
+7. **Los recordatorios de bienestar necesitan botones** («Hecho» y «Posponer»), y las
+   notificaciones de la bandeja (pystray) no los tienen. Se muestran en un aviso propio de Tk,
+   con el estilo de la app, en la esquina contraria a la del botón de Spotify.
+8. **Ventanas de la sesión** (elegir asignatura y tema, resumen al terminar): Tk con el estilo
+   de los diálogos de No molestar (`dnd_dialogs.prompt`).
+9. **Iconos de la bandeja.** Con el estudio desactivado, igual que en la v1 (verde/amarillo/rojo).
+   Con el estudio activado: gris = sin sesión, verde = estudiando, amarillo = recordatorio
+   pendiente o No molestar, rojo = error (15.6).
+10. **Idiomas al final** (fase 9): primero todo en español; después se sacan los textos a
+    ficheros de idioma y se añade el inglés (requisito 20).
+11. **Sin tablas nuevas en `stats.db`**: los datos de estudio se agregan en memoria desde
+    `events.json` (90 días caben de sobra). El dashboard se genera en Python como hasta ahora.
 
 ## Tasks
 
-- [ ] 1. Project setup and configuration schema
-  - Create study_config.json schema with subjects, distraction blocking, wellness, and gamification settings
-  - Extend config.py to load and validate study configuration
-  - Add new dependency: psutil for process monitoring
-  - Update requirements.txt with psutil>=5.9.0,<7 and hypothesis>=6.82.0,<7
-  - Create .kiro/specs/focus-study-assistant/.config.kiro file
-  - _Requirements: 14.6, 16.3_
+### Fase 1 — Base: configuración, modelos y detección
 
-- [ ] 2. Core data models and types
-  - [ ] 2.1 Create study session data models
-    - Define StudySession dataclass with session_id, subject, topic, platform, timestamps, metrics
-    - Define SessionSummary dataclass for end-of-session display
-    - Define StudyConfig dataclass for configuration structure
-    - _Requirements: 1.1, 2.6, 13.6_
-  
-  - [ ] 2.2 Create distraction blocking data models
-    - Define BlockList dataclass with websites and applications lists
-    - Define DistractionAttempt dataclass for tracking blocked attempts
-    - _Requirements: 3.1, 4.1_
-  
-  - [ ] 2.3 Create wellness monitoring data models
-    - Define WellnessConfig dataclass with break intervals
-    - Define BreakReminder dataclass with type, message, action, completion state
-    - _Requirements: 5.1, 6.1, 7.1_
-  
-  - [ ] 2.4 Create gamification data models
-    - Define Achievement dataclass with id, title, description, category, requirement, unlock time
-    - Define StudyGoal dataclass with type (daily/weekly), target, subject, progress
-    - Define StudyStreak dataclass with current_days, longest_days, last_study_date
-    - _Requirements: 10.1, 10.2, 8.1, 9.1_
+- [ ] 1. Configuración de la v2.0
+  - [ ] 1.1 Secciones nuevas en `config.py`
+    - `StudySettings`: `enabled` (false), `subjects` {asignatura: [temas]}, `custom_platforms`
+      (palabras clave), `auto_start` (true), `prompt_timeout_seconds` (30),
+      `auto_end_minutes` (15: sin vídeo educativo durante ese tiempo, la sesión termina)
+    - `BlockingSettings`: `enabled` (false), `apps` (nombres .exe), `websites` (dominios o
+      patrones con `*`), `block_websites` (false), `check_seconds` (2)
+    - `WellnessSettings`: `enabled` (true), intervalos de vista/postura/agua (20/45/60 min),
+      cada uno activable, y posponer (5/10/15 min)
+    - `GoalsSettings`: `daily_minutes` (0 = sin objetivo), `weekly_subject_minutes`
+      {asignatura: minutos}, `streak_minimum_minutes` (30)
+    - Validación permisiva como en la v1 (un valor malo usa el de por defecto y lo explica en
+      el log), nombres de asignatura de una línea, dominios y .exe validados, sin duplicados
+    - _Requisitos: 2.1, 2.2, 3.1, 4.1, 5.1, 6.1, 7.1, 8.1, 9.1, 14.6, 16.3_
+  - [ ] 1.2 Formulario: `form_from_config` / `config_from_form` con los campos nuevos (los usa
+    la ventana web), sin romper la ventana Tk
+    - _Requisitos: 14.5, 14.6_
+  - [ ]* 1.3 Tests: ida y vuelta (Property 1 de la v1 ampliada), validación de cada campo, un
+    `config.json` de la v1 carga con todo lo nuevo desactivado
+    - _Requisitos: 16.3, 16.5_
+  - [ ] 1.4 `requirements.txt`: añadir `psutil`
+    - _Requisitos: 4.2_
 
-- [ ] 3. StudySessionManager implementation
-  - [ ] 3.1 Implement learning platform detection
-    - Create LEARNING_PLATFORMS dictionary with platform patterns
-    - Implement classify_platform(app_id, title) function
-    - Support custom platforms from configuration
-    - _Requirements: 1.1, 1.2, 1.4_
-  
-  - [ ]* 3.2 Write property tests for platform detection
-    - **Property 1: Learning Platform Detection Consistency**
-    - **Validates: Requirements 1.1, 1.4**
-    - Test: For any app_id matching known pattern, SHALL classify as educational
-  
-  - [ ] 3.3 Implement session lifecycle management
-    - Implement start_session(platform, subject, topic) method
-    - Implement end_session(now) method returning SessionSummary
-    - Implement get_active_session() method
-    - Handle session state persistence in study_session.json
-    - _Requirements: 1.3, 1.5, 13.3, 13.7_
-  
-  - [ ]* 3.4 Write property tests for session time recording
-    - **Property 2: Study Time Recording Completeness**
-    - **Validates: Requirements 1.3, 1.5**
-    - Test: For any session with start/end, duration SHALL equal difference
-    - **Property 5: Study Time Attribution**
-    - **Validates: Requirements 2.6, 2.7**
-    - Test: All recorded time SHALL be attributed to correct subject/topic
-  
-  - [ ] 3.5 Implement subject/topic management
-    - Load subjects and topics from study_config.json
-    - Remember last selected subject/topic as defaults
-    - Handle "Uncategorized" for timeout cases
-    - _Requirements: 2.1, 2.2, 2.4, 2.5_
-  
-  - [ ]* 3.6 Write property tests for subject/topic handling
-    - **Property 3: Session Timeout Categorization**
-    - **Validates: Requirements 2.4**
-    - Test: Timeout SHALL result in "Uncategorized"
-    - **Property 4: Subject/Topic Persistence**
-    - **Validates: Requirements 2.5**
-    - Test: Selected values SHALL be offered as defaults next time
-  
-  - [ ] 3.7 Implement distraction and break tracking
-    - Implement record_distraction(distraction_type) method
-    - Implement record_break_completion(break_type) method
-    - Update session metrics in real-time
-    - _Requirements: 4.5, 6.5, 7.4_
+- [ ] 2. Detección de plataformas educativas (`platforms.py`)
+  - [ ] 2.1 `KNOWN_PLATFORMS` con palabras clave por plataforma (Moodle, Canvas, «campus
+    virtual», Blackboard, Udemy, Coursera, edX, Khan Academy, Domestika, LinkedIn Learning,
+    Google Meet, YouTube solo si se añade a mano) y procesos de escritorio (Zoom, Teams)
+  - [ ] 2.2 `classify(app_id, texts, processes, custom)`: plataforma o None, comparando sin
+    distinguir mayúsculas ni acentos; las palabras personalizadas tienen prioridad
+  - [ ] 2.3 Lectura de los títulos de las ventanas del navegador de la sesión de vídeo
+    (EnumWindows + GetWindowText, solo de ese proceso) y del título del vídeo (SMTC), en memoria
+  - [ ]* 2.4 **Property 1: detección coherente.** Para cualquier texto que contenga una palabra
+    clave conocida o personalizada, `classify` devuelve esa plataforma; sin palabra clave, None
+    - _Requisitos: 1.1, 1.2, 1.4_
+  - [ ]* 2.5 Test de privacidad: los títulos no llegan a ningún evento ni al log
+    - _Requisitos: 17.3_
 
-- [ ] 4. DistractionBlocker implementation
-  - [ ] 4.1 Implement website blocking via hosts file
-    - Define HOSTS_FILE path and markers (# Focus Study Assistant - Start/End)
-    - Implement block_websites(domains) to modify hosts file with 127.0.0.1 redirects
-    - Implement unblock_websites() to remove blocking section
-    - Handle admin rights check with clear error messaging
-    - Atomic write with backup for safety
-    - _Requirements: 3.1, 3.2, 3.3, 3.6, 3.7, 3.8_
-  
-  - [ ]* 4.2 Write property tests for domain blocking
-    - **Property 6: Domain Blocking Pattern Matching**
-    - **Validates: Requirements 3.4**
-    - Test: For any domain pattern, all subdomains SHALL match
-    - **Property 7: Wildcard URL Pattern Matching**
-    - **Validates: Requirements 3.5**
-    - Test: All URLs matching wildcard SHALL be identified
-    - **Property 8: Blocking State Round-Trip**
-    - **Validates: Requirements 3.7**
-    - Test: Activate then deactivate SHALL restore original state
-  
-  - [ ] 4.3 Implement application blocking via process monitoring
-    - Define SYSTEM_PROTECTED set for critical Windows processes
-    - Implement monitor_and_block_apps() background task with 2s check interval
-    - Implement is_safe_to_terminate(process_name) protection
-    - Use psutil to enumerate and terminate blocked processes
-    - Log distraction attempts when terminating processes
-    - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.6_
-  
-  - [ ]* 4.4 Write property tests for application blocking
-    - **Property 9: Distraction Logging Completeness**
-    - **Validates: Requirements 4.5**
-    - Test: Every distraction attempt SHALL appear in statistics
-    - **Property 10: System Process Protection**
-    - **Validates: Requirements 4.6**
-    - Test: Critical system processes SHALL never be terminated
-  
-  - [ ] 4.5 Implement DistractionBlocker class
-    - Implement __init__(config: BlockList)
-    - Implement activate() and deactivate() methods
-    - Implement add_to_blocklist() and remove_from_blocklist() methods
-    - Implement check_and_block_apps() returning blocked app names
-    - Handle permission errors gracefully
-    - _Requirements: 3.1, 4.1, 19.3_
+- [ ] 3. Modelos de estudio (`study_session.py`)
+  - [ ] 3.1 `StudySession` (congelada): id, subject, topic, platform, started_at,
+    distractions {"app": n, "website": n}, breaks {tipo: completados}, breaks_missed, manual
+  - [ ] 3.2 `SessionSummary`: duración, puntuación de enfoque, distracciones, descansos,
+    progreso del objetivo diario, logros nuevos
+  - [ ] 3.3 `StudyState` persistido en `study_state.json` (escritura atómica): sesión activa,
+    último guardado (`last_seen`), última asignatura y tema
+    - _Requisitos: 2.5, 13.6, 19.4, 19.6_
 
-- [ ] 5. Checkpoint - Core components functional
-  - Ensure all tests pass for StudySessionManager and DistractionBlocker
-  - Verify platform detection works with test cases
-  - Verify hosts file modification is atomic and reversible
-  - Ask the user if questions arise.
+- [ ] 4. Punto de control 1
+  - Todos los tests pasan (los 476 de la v1 y los nuevos); un `config.json` de la v1 carga igual.
 
-- [ ] 6. WellnessMonitor implementation
-  - [ ] 6.1 Implement break reminder timing logic
-    - Implement __init__(config: WellnessConfig, is_dnd_active: Callable)
-    - Implement start_monitoring(session_start) and stop_monitoring()
-    - Implement tick(now) returning BreakReminder or None based on elapsed time
-    - Track last reminder times for each break type (eye, posture, hydration)
-    - _Requirements: 5.1, 5.2, 6.1, 6.2, 7.1, 7.2_
-  
-  - [ ]* 6.2 Write property tests for break reminder timing
-    - **Property 11: Break Reminder Timing**
-    - **Validates: Requirements 5.2, 6.2, 7.2**
-    - Test: When elapsed >= interval, reminder SHALL be triggered
-    - **Property 12: Snooze Reminder Rescheduling**
-    - **Validates: Requirements 5.4, 6.4**
-    - Test: Snoozed reminder SHALL reappear after snooze duration
-    - **Property 13: DND Break Suppression**
-    - **Validates: Requirements 5.6**
-    - Test: No reminders SHALL be displayed during DND mode
-  
-  - [ ] 6.3 Implement snooze and completion tracking
-    - Implement snooze_reminder(type, minutes) method
-    - Implement complete_reminder(type) method
-    - Track completion state for session summary
-    - _Requirements: 5.4, 5.5, 6.4_
-  
-  - [ ]* 6.4 Write property tests for break completion tracking
-    - **Property 14: Break Completion Tracking**
-    - **Validates: Requirements 6.5, 7.4**
-    - Test: Completed/dismissed outcome SHALL be recorded in statistics
-  
-  - [ ] 6.5 Create break reminder messages
-    - Define BREAK_MESSAGES dictionary with eye/posture/hydration content
-    - Include actionable suggestions (20-20-20 rule, stretches, hydration)
-    - _Requirements: 5.3, 6.3, 7.3_
+### Fase 2 — Lógica pura: sesiones, bienestar, gamificación y estadísticas
 
-- [ ] 7. GamificationEngine implementation
-  - [ ] 7.1 Implement focus score calculation
-    - Implement calculate_focus_score(session: StudySession) function
-    - Base score: 80, -5 per distraction, +10 for 45+ min, +5 for wellness completion, +5 for zero distractions
-    - Clamp result to [0, 100]
-    - _Requirements: 11.1, 11.2, 11.3, 11.4, 11.5_
-  
-  - [ ]* 7.2 Write property tests for focus score
-    - **Property 23: Focus Score Range Constraint**
-    - **Validates: Requirements 11.2**
-    - Test: Score SHALL be within [0, 100] for all inputs
-    - **Property 24: Focus Score Distraction Monotonicity**
-    - **Validates: Requirements 11.3**
-    - Test: More distractions SHALL result in lower or equal score
-    - **Property 25: Focus Score Duration Bonus**
-    - **Validates: Requirements 11.4**
-    - Test: Sessions >= 45 min SHALL include duration bonus
-    - **Property 26: Focus Score Wellness Bonus**
-    - **Validates: Requirements 11.5**
-    - Test: Completing all reminders SHALL include wellness bonus
-    - **Property 27: Average Focus Score Calculation**
-    - **Validates: Requirements 11.6, 11.7**
-    - Test: Average SHALL equal sum / count for any session set
-  
-  - [ ] 7.3 Implement streak calculation
-    - Implement update_streak(study_date, minutes) returning (current_streak, was_broken)
-    - Handle consecutive days, same-day updates, and streak breaks
-    - Require minimum 30 minutes to count toward streak
-    - Track longest_days alongside current_days
-    - _Requirements: 10.2, 10.4_
-  
-  - [ ]* 7.4 Write property tests for streak calculation
-    - **Property 22: Streak Calculation from Consecutive Days**
-    - **Validates: Requirements 10.2**
-    - Test: Streak SHALL equal length of consecutive sequence ending with most recent day
-    - Test: Same-day updates SHALL not change streak (idempotence)
-    - Test: Streak SHALL never exceed number of unique dates
-  
-  - [ ] 7.5 Define achievement system
-    - Create ACHIEVEMENTS list with all 20+ achievement definitions
-    - Include milestone achievements (10h, 50h, 100h)
-    - Include streak achievements (3-day, 7-day, 30-day)
-    - Include focus achievements (perfect score, 90+ average)
-    - Include distraction achievements (50, 200 blocked)
-    - _Requirements: 10.1, 10.7_
-  
-  - [ ] 7.6 Implement achievement checking
-    - Implement check_achievements(now) returning newly unlocked achievements
-    - Check against total hours, streaks, focus scores, distraction counts
-    - Store unlock timestamps in achievements.json
-    - _Requirements: 10.1, 10.3_
-  
-  - [ ]* 7.7 Write property tests for achievement unlocking
-    - **Property 21: Achievement Unlock at Threshold**
-    - **Validates: Requirements 10.1**
-    - Test: When metric reaches threshold, achievement SHALL unlock
-    - Test: Once unlocked, achievement SHALL stay unlocked (monotonicity)
-  
-  - [ ] 7.8 Implement goal tracking
-    - Implement get_goal_progress(goal_id) returning 0.0-1.0 progress
-    - Handle daily goals with midnight reset
-    - Handle weekly goals with Monday midnight reset
-    - Track subject-specific goals separately from overall goals
-    - _Requirements: 8.1, 8.2, 8.4, 9.1, 9.2, 9.4_
-  
-  - [ ]* 7.9 Write property tests for goal tracking
-    - **Property 15: Daily Goal Progress Calculation**
-    - **Validates: Requirements 8.2**
-    - Test: Progress SHALL equal (accumulated / goal) clamped to [0, 1]
-    - **Property 17: Daily Goal Reset**
-    - **Validates: Requirements 8.4**
-    - Test: Progress SHALL reset after midnight
-    - **Property 18: Weekly Goal Reset**
-    - **Validates: Requirements 9.4**
-    - Test: Progress SHALL reset Monday midnight
-    - **Property 19: Subject-Specific Progress Tracking**
-    - **Validates: Requirements 9.2**
-    - Test: Subject time SHALL contribute only to that subject's goal
-    - **Property 20: Goal Achievement Rate Calculation**
-    - **Validates: Requirements 8.5**
-    - Test: Achievement rate SHALL equal days_achieved / total_days
-  
-  - [ ] 7.10 Implement goal achievement notifications
-    - Detect when goal progress reaches 100%
-    - Trigger achievement notification event
-    - _Requirements: 8.3, 9.3_
-  
-  - [ ]* 7.11 Write property tests for goal achievements
-    - **Property 16: Goal Achievement Notification**
-    - **Validates: Requirements 8.3, 9.3**
-    - Test: Progress >= 100% SHALL trigger notification
+- [ ] 5. `StudySessionManager`
+  - [ ] 5.1 `start(platform, subject, topic, now, manual)` y `end(now)` → `SessionSummary`;
+    una sola sesión activa; evento `study_session_started` / `study_session_ended`
+  - [ ] 5.2 `record_distraction(kind, now)` y `record_break(kind, completed, now)` con su evento
+  - [ ] 5.3 Final automático: si la sesión empezó sola y pasan `auto_end_minutes` sin vídeo
+    educativo, termina con la hora del último momento de actividad (no la de la comprobación)
+  - [ ] 5.4 Guardado periódico de la sesión activa (cada 60 s) y recuperación al arrancar: si
+    hay una sesión sin cerrar, se cierra con su `last_seen` (como mucho se pierde 1 min, 19.6)
+    y se pregunta si continuar
+  - [ ] 5.5 Asignaturas: la última elegida se ofrece por defecto; sin respuesta en
+    `prompt_timeout_seconds` → «Sin categoría»
+  - [ ]* 5.6 **Property 2: duración = fin − inicio.** **Property 3: sin respuesta → «Sin
+    categoría».** **Property 4: la última elección se ofrece la próxima vez.** **Property 5:
+    todo el tiempo se atribuye a la asignatura y tema de la sesión.**
+    - _Requisitos: 1.3, 1.5, 2.3, 2.4, 2.5, 2.6, 13.3, 13.7, 19.4, 19.6_
 
-- [ ] 8. Checkpoint - Gamification complete
-  - Ensure all gamification property tests pass
-  - Verify focus score calculation matches design spec
-  - Verify streak logic handles edge cases (same day, gaps, breaks)
-  - Verify all 20+ achievements defined and testable
-  - Ask the user if questions arise.
+- [ ] 6. `WellnessMonitor` (`wellness.py`)
+  - [ ] 6.1 `start(now)`, `stop()`, `tick(now)` → recordatorio pendiente o None; un temporizador
+    por tipo (vista, postura, agua), activable cada uno
+  - [ ] 6.2 `snooze(kind, now)`, `complete(kind, now)`, `dismiss(kind, now)`; un recordatorio sin
+    respuesta en 2 min cuenta como no hecho
+  - [ ] 6.3 Mensajes y consejos (regla 20-20-20, estiramientos, beber agua)
+  - [ ] 6.4 Con No molestar activo no se muestra nada; al acabar, se retoma desde ese momento
+  - [ ]* 6.5 **Property 11: tiempo ≥ intervalo → recordatorio.** **Property 12: posponer N min →
+    vuelve exactamente a los N min.** **Property 13: con No molestar, ninguno.** **Property 14:
+    cada recordatorio respondido o ignorado queda registrado.**
+    - _Requisitos: 5.1–5.6, 6.1–6.5, 7.1–7.4_
 
-- [ ] 9. StudyStatisticsManager extension
-  - [ ] 9.1 Extend event types for study tracking
-    - Define StudyEventType enum with STUDY_SESSION_STARTED, STUDY_SESSION_ENDED, DISTRACTION_BLOCKED, BREAK_REMINDER_SHOWN, BREAK_REMINDER_COMPLETED, ACHIEVEMENT_UNLOCKED, GOAL_ACHIEVED
-    - Define STUDY_METADATA schema for event metadata validation
-    - _Requirements: 12.1, 16.4_
-  
-  - [ ] 9.2 Create database schema extensions
-    - Create study_sessions table with session_id, subject, topic, platform, timestamps, duration, focus_score, distraction_count, breaks_completed
-    - Create study_daily_stats table with date, total_study_minutes, sessions_count, avg_focus_score, distractions_blocked, breaks_completed, subjects_json
-    - Create achievements table with achievement_id, unlocked_at
-    - Create study_goals table with goal_id, type, target_minutes, subject, progress, achieved, reset_at
-    - Create study_streaks table (single row) with current_days, longest_days, last_study_date, minimum_minutes
-    - Add indexes on study_sessions(started_at) and study_sessions(subject)
-    - _Requirements: 12.1, 12.2_
-  
-  - [ ] 9.3 Implement study event aggregation
-    - Implement aggregate_study_days(events) returning dict[date, StudyDayStats]
-    - Calculate total_study_minutes by pairing SESSION_STARTED with SESSION_ENDED
-    - Calculate avg_focus_score from all session scores
-    - Count distractions and breaks
-    - Group study time by subject
-    - _Requirements: 12.1, 12.2, 12.3_
-  
-  - [ ]* 9.4 Write property tests for study aggregation
-    - **Property 28: Statistics Aggregation Consistency**
-    - **Validates: Requirements 12.1, 12.2**
-    - Test: Total study time SHALL equal sum of all session durations
-    - **Property 29: Subject Breakdown Completeness**
-    - **Validates: Requirements 12.2**
-    - Test: Sum of subject times SHALL equal total study time
-  
-  - [ ] 9.5 Implement CSV export for study data
-    - Implement export_study_csv(output_path, days) with columns: date, subject, topic, platform, duration_minutes, focus_score, distractions, breaks_completed, breaks_missed
-    - _Requirements: 12.10_
+- [ ] 7. Gamificación (`gamification.py`, funciones puras sobre el historial)
+  - [ ] 7.1 `focus_score(minutes, distractions, breaks_done, breaks_expected)`: base 80, −5 por
+    distracción, +10 si ≥ 45 min, +5 si se hicieron todos los descansos esperados, +5 sin
+    distracciones; entre 0 y 100
+  - [ ] 7.2 `streaks(minutes_by_day, minimum, today)` → (actual, más larga, ¿se rompió?)
+  - [ ] 7.3 Objetivos: progreso diario (se reinicia a medianoche), semanal por asignatura (se
+    reinicia el lunes a las 00:00), tasa de días con el objetivo cumplido
+  - [ ] 7.4 Al menos 20 logros (horas totales, sesiones, rachas, enfoque, distracciones evitadas,
+    descansos, madrugador o nocturno, asignaturas…), cada uno con fecha de desbloqueo deducida
+    del historial
+  - [ ] 7.5 `new_achievements(before, after)` para avisar solo de los recién conseguidos
+  - [ ]* 7.6 **Properties 15–27:** rango 0–100, más distracciones nunca suben la puntuación,
+    bonus por duración y por descansos, media = suma / número, progreso = acumulado / objetivo
+    limitado a [0, 1], reinicios diario y semanal, solo cuenta la propia asignatura, racha =
+    días seguidos que acaban hoy o ayer, nunca más que los días distintos, un logro conseguido
+    no se pierde
+    - _Requisitos: 8.1–8.5, 9.1–9.5, 10.1–10.4, 10.7, 11.1–11.5_
 
-- [ ] 10. Dashboard extensions
-  - [ ] 10.1 Extend HTML dashboard template with study sections
-    - Add study time by subject pie chart
-    - Add focus score trend line chart
-    - Add study streak calendar heatmap
-    - Add goal progress bars
-    - Add achievement badges grid
-    - Add distraction breakdown bar chart
-    - Add peak productivity hours heatmap
-    - _Requirements: 2.7, 12.1-12.9_
-  
-  - [ ] 10.2 Implement generate_study_dashboard() method
-    - Query aggregated study data for selected time period (7/30/90 days)
-    - Generate JSON data for all charts
-    - Embed chart data in HTML template
-    - Support theme toggle (dark/light from config)
-    - _Requirements: 12.1-12.9_
-  
-  - [ ] 10.3 Add dashboard navigation and filters
-    - Add time period selector (7/30/90 days)
-    - Add subject filter dropdown
-    - Add export statistics button
-    - _Requirements: 12.10_
+- [ ] 8. Estadísticas de estudio (`study_stats.py`)
+  - [ ] 8.1 Tipos de evento nuevos en `EventType` (sesión iniciada o terminada, distracción
+    bloqueada, recordatorio mostrado o respondido, logro, objetivo) y metadata permitida
+    ampliada (asignatura, tema, plataforma, minutos, puntuación, tipo de distracción, nombre
+    del .exe o dominio, tipo de descanso, id de logro u objetivo). Nada de URLs ni títulos
+  - [ ] 8.2 `aggregate_study(events)`: por día (minutos, sesiones, puntuación media,
+    distracciones por tipo, descansos hechos y no hechos, minutos por asignatura y tema), por
+    hora del día y por día de la semana
+  - [ ] 8.3 `export_study_csv(path, days)`: una fila por sesión con fecha, asignatura, tema,
+    plataforma, minutos, puntuación, distracciones y descansos
+  - [ ]* 8.4 **Property 28: total = suma de las sesiones.** **Property 29: la suma por
+    asignatura = el total.** **Property 9: cada distracción aparece en las estadísticas.**
+    **Property 33: los eventos de la v1 siguen intactos.**
+    - _Requisitos: 4.5, 12.1–12.5, 12.10, 16.4, 16.6_
 
-- [ ] 11. Controller integration
-  - [ ] 11.1 Extend Controller with study session management
-    - Add study_session: StudySessionManager parameter to __init__
-    - Add _study and _platform_detected state fields
-    - _Requirements: 13.1, 13.7_
-  
-  - [ ] 11.2 Integrate platform detection with media watcher
-    - In update(snap, now), check if video_app is learning platform
-    - Trigger subject selection prompt if no active session
-    - Set _platform_detected flag
-    - _Requirements: 1.1, 13.7_
-  
-  - [ ]* 11.3 Write property tests for controller integration
-    - **Property 30: Distraction Blocking Conditional Activation**
-    - **Validates: Requirements 13.5**
-    - Test: Distraction_Blocker SHALL activate if and only if enabled
-    - **Property 32: Auto-Start on Platform Detection**
-    - **Validates: Requirements 13.7**
-    - Test: Learning platform detection SHALL start session when none active
-  
-  - [ ] 11.3 Add new actions to Actions dataclass
-    - Add prompt_subject_selection(platform) action
-    - Add show_session_summary(summary) action
-    - Wire actions in main.py orchestration
-    - _Requirements: 13.3, 13.6_
-  
-  - [ ] 11.4 Coordinate distraction blocking with sessions
-    - Activate DistractionBlocker when session starts (if enabled)
-    - Deactivate DistractionBlocker when session ends
-    - Pass distraction events to StudySessionManager
-    - _Requirements: 13.5, 4.5_
-  
-  - [ ] 11.5 Coordinate wellness monitoring with sessions
-    - Start WellnessMonitor when session starts
-    - Stop WellnessMonitor when session ends
-    - Display break reminders via UI
-    - Pass completion events to StudySessionManager
-    - _Requirements: 5.1, 5.6, 6.5, 7.4_
+- [ ] 9. Punto de control 2
+  - Toda la lógica nueva probada sin Tk ni Windows; cobertura ≥ 95 % en los módulos nuevos.
 
-- [ ] 12. Checkpoint - Integration complete
-  - Ensure all components coordinate correctly through Controller
-  - Verify session lifecycle from detection to summary
-  - Verify distraction blocking activates/deactivates correctly
-  - Verify wellness reminders display and track completion
-  - Ask the user if questions arise.
+### Fase 3 — Bloqueo de distracciones
 
-- [ ] 13. UI Extensions - Subject/Topic selection dialog
-  - [ ] 13.1 Create study_dialogs.py module
-    - Create SubjectTopicDialog class inheriting from tk.Toplevel
-    - Load subjects and topics from configuration
-    - Pre-fill with last selected values
-    - Implement 30-second auto-close timer → "Uncategorized"
-    - _Requirements: 2.3, 2.4, 2.5_
-  
-  - [ ] 13.2 Implement subject/topic dropdown widgets
-    - Create subject dropdown populated from config
-    - Create topic dropdown filtered by selected subject
-    - Add "Add new..." options to both dropdowns
-    - Display last session info as hint
-    - _Requirements: 2.1, 2.2, 2.5_
-  
-  - [ ] 13.3 Handle dialog result and timeout
-    - Return (subject, topic) on "Start" button click
-    - Return ("Uncategorized", "") on timeout or "Cancel"
-    - Save selection as new defaults in study_config.json
-    - _Requirements: 2.4, 2.5_
+- [ ] 10. Apps (`distraction_blocker.py`)
+  - [ ] 10.1 `PROTECTED` (svchost, explorer, dwm, csrss, winlogon, lsass, services, la propia
+    app y su Python…) y `should_terminate(name, blocklist)`
+  - [ ] 10.2 Hilo de vigilancia con psutil cada `check_seconds` mientras haya sesión; cierra
+    los procesos de la lista (terminate y, si no responde, kill), registra la distracción con
+    el nombre del .exe y avisa
+  - [ ] 10.3 Sin permiso para cerrar un proceso: se registra como intento y se sigue
+  - [ ]* 10.4 **Property 10: un proceso protegido nunca se cierra, esté o no en la lista.**
+    Tests con procesos falsos y uno real (un `python -c "sleep"` lanzado por el test)
+    - _Requisitos: 4.1–4.6, 18.4, 19.2_
 
-- [ ] 14. UI Extensions - ConfigGUI tabs
-  - [ ] 14.1 Create Study Tracking configuration tab
-    - Add "Study Tracking" tab to ConfigGUI
-    - Create subject list with add/remove/edit buttons
-    - Create topic management per subject
-    - Add default subject/topic dropdowns
-    - Add learning platform list with add custom button
-    - Add auto-start session toggle
-    - _Requirements: 14.1, 2.1, 2.2, 1.4_
-  
-  - [ ] 14.2 Create Distraction Blocking configuration tab
-    - Add "Distraction Blocking" tab to ConfigGUI
-    - Add master enable/disable toggle
-    - Add website blocklist text area (one per line)
-    - Add application blocklist with file picker
-    - Add "Test Block" button to verify configuration
-    - Display warning about admin rights requirement
-    - _Requirements: 14.2, 3.1, 4.1_
-  
-  - [ ] 14.3 Create Wellness configuration tab
-    - Add "Wellness" tab to ConfigGUI
-    - Add eye break interval slider (5-60 minutes, default 20)
-    - Add posture break interval slider (15-120 minutes, default 45)
-    - Add hydration interval slider (30-180 minutes, default 60)
-    - Add enable/disable toggles per reminder type
-    - Add snooze duration configuration fields
-    - _Requirements: 14.3, 5.1, 6.1, 7.1_
-  
-  - [ ] 14.4 Create Goals & Gamification configuration tab
-    - Add "Goals & Gamification" tab to ConfigGUI
-    - Add daily study time goal input (minutes)
-    - Add weekly subject goals table (editable)
-    - Add minimum streak minutes input
-    - Display achievement progress (read-only list)
-    - Display current streak (read-only)
-    - Add "Reset Statistics" button with confirmation dialog
-    - _Requirements: 14.4, 8.1, 9.1, 10.5_
-  
-  - [ ] 14.5 Implement configuration validation
-    - Validate subject names are non-empty
-    - Validate blocklist entries (valid domains/paths)
-    - Validate time intervals are within allowed ranges
-    - Validate goal targets are positive integers
-    - Display validation errors inline with red text
-    - _Requirements: 14.5_
-  
-  - [ ] 14.6 Implement configuration save/load
-    - Save all study settings to study_config.json on Apply/Save
-    - Load study settings on startup
-    - Trigger hot-reload in main.py when config changes
-    - _Requirements: 14.6, 16.3_
-  
-  - [ ] 14.7 Implement configuration import/export
-    - Add "Export Profile" button to save combined config
-    - Add "Import Profile" button to load combined config
-    - Include both spotify_coordinator and focus_study_assistant settings
-    - _Requirements: 14.7_
+- [ ] 11. Webs
+  - [ ] 11.1 Funciones puras: validar dominios y patrones, `matches(domain, pattern)`
+    (subdominios y `*`), generar y quitar la sección marcada del hosts sin tocar el resto
+  - [ ] 11.2 `hosts_helper.py` (lo ejecuta la tarea con privilegios): lee la lista de
+    `blocking_request.json`, vuelve a validar cada dominio, escribe el hosts con copia de
+    seguridad y escritura atómica, y vacía la caché DNS (`ipconfig /flushdns`)
+  - [ ] 11.3 Instalar y desinstalar la tarea programada (`schtasks`, pidiendo permiso con UAC
+    una sola vez) desde la ventana de configuración; comprobar si está instalada
+  - [ ] 11.4 Al empezar la sesión se aplica y al acabar se quita; al arrancar la app se limpia
+    una sección que hubiera quedado. Si algo falla: aviso y la sesión sigue sin bloquear webs
+  - [ ]* 11.5 **Property 6: subdominios.** **Property 7: comodines.** **Property 8: aplicar y
+    quitar deja el hosts exactamente como estaba.** Tests con un hosts temporal (nunca el real)
+    - _Requisitos: 3.1–3.8, 19.3_
 
-- [ ] 15. UI Extensions - SystemTray enhancements
-  - [ ] 15.1 Extend system tray menu structure
-    - Add "Start Study Session" submenu with subject quick-select
-    - Add "End Study Session" menu item (visible when session active)
-    - Add daily goal progress display in menu
-    - Add current streak display in menu
-    - Add "Study Dashboard" menu item
-    - _Requirements: 13.1, 13.2, 15.2, 15.3, 15.4, 15.5_
-  
-  - [ ] 15.2 Implement tray icon color states
-    - Grey: Idle (no active session)
-    - Green: Studying (session active)
-    - Yellow: Break reminder pending
-    - Red: Error (existing)
-    - _Requirements: 15.6_
-  
-  - [ ] 15.3 Enhance tray tooltip with study info
-    - Display "Estudiando: [Subject] - [Topic]" when session active
-    - Display elapsed time and focus score (live)
-    - Display daily goal progress percentage
-    - Display current streak count
-    - _Requirements: 15.1_
-  
-  - [ ] 15.4 Implement session summary notification
-    - Display rich notification after session ends
-    - Include subject/topic, duration, focus score
-    - Include distraction count and breaks completed
-    - Include daily goal progress
-    - _Requirements: 13.6_
-  
-  - [ ]* 15.5 Write property tests for session summary
-    - **Property 31: Session Summary Accuracy**
-    - **Validates: Requirements 13.6**
-    - Test: Summary SHALL contain actual duration, focus score, and distraction count
+- [ ] 12. Punto de control 3
+  - Probado con un proceso real y un hosts falso; el hosts real no se toca en los tests.
 
-- [ ] 16. Checkpoint - UI complete
-  - Ensure all new UI tabs render correctly
-  - Verify subject/topic dialog appears on session start
-  - Verify configuration validation works for all fields
-  - Verify tray menu shows correct session state
-  - Verify session summary notification displays after session end
-  - Ask the user if questions arise.
+### Fase 4 — Integración en la app
 
-- [ ] 17. Data migration and backwards compatibility
-  - [ ] 17.1 Implement database migration
-    - Create migration script to add new tables to existing stats.db
-    - Preserve all existing event and statistics data
-    - Run migration on first launch with new version
-    - _Requirements: 16.6_
-  
-  - [ ]* 17.2 Write property tests for data migration
-    - **Property 33: Data Migration Preservation**
-    - **Validates: Requirements 16.6**
-    - Test: After migration, all old event data SHALL be preserved without loss
-  
-  - [ ] 17.3 Implement configuration migration
-    - Detect existing config.json from Spotify Coordinator
-    - Add study_mode_enabled: false by default
-    - Create study_config.json with default values if not exists
-    - Preserve all existing configuration settings
-    - _Requirements: 16.3, 16.5_
-  
-  - [ ] 17.4 Verify existing functionality preservation
-    - Run all 454 existing tests to ensure no regressions
-    - Verify Spotify coordination still works when study mode disabled
-    - Verify Do Not Disturb functionality unchanged
-    - Verify existing statistics dashboard still works
-    - _Requirements: 16.1, 16.2, 16.3_
+- [ ] 13. Controlador y `main.py`
+  - [ ] 13.1 `MediaWatcher` informa de la plataforma educativa en el `Snapshot` (campo nuevo
+    con valor por defecto, para no romper la v1)
+  - [ ] 13.2 `StudyCoordinator` (en `study_session.py`, sin Tk) une sesión, bienestar,
+    bloqueo y gamificación: decide cuándo pedir asignatura, cuándo empezar y acabar, y qué avisos
+    mostrar. `main.py` solo lo conecta (tick del bucle principal)
+  - [ ] 13.3 El controlador de la v1 no cambia de comportamiento: sigue pausando Spotify y
+    ofreciendo el botón durante las sesiones
+  - [ ] 13.4 Recarga en caliente de las secciones nuevas (activar o desactivar el estudio o el
+    bloqueo con una sesión en marcha)
+  - [ ]* 13.5 **Property 30: el bloqueo se activa si y solo si está configurado.** **Property
+    32: una plataforma detectada sin sesión activa la inicia (si `auto_start`).**
+    - _Requisitos: 13.5, 13.7, 16.1, 16.2_
 
-- [ ] 18. Privacy and security implementation
-  - [ ] 18.1 Implement data sanitization
-    - Implement sanitize_distraction_target() to store only domains/exe names
-    - Remove URL paths, query parameters, and command-line arguments
-    - Never log window titles or video titles
-    - _Requirements: 17.3_
-  
-  - [ ] 18.2 Implement network isolation verification
-    - Code review: verify no network libraries imported
-    - Verify no HTTP/HTTPS requests in new code
-    - Verify no telemetry or analytics
-    - _Requirements: 17.2_
-  
-  - [ ] 18.3 Implement permission handling
-    - Implement request_admin_for_blocking() with clear dialog
-    - Never automatically elevate privileges
-    - Gracefully degrade if admin rights not available
-    - Display clear explanation of what requires admin rights
-    - _Requirements: 3.8_
-  
-  - [ ] 18.4 Implement data deletion
-    - Implement delete_all_study_data() with confirmation
-    - Remove all study config, session, achievement, and stats files
-    - Remove study events from events.json
-    - Drop study tables from stats.db
-    - Preserve original Spotify coordination data
-    - _Requirements: 17.4_
+- [ ] 14. Bandeja
+  - [ ] 14.1 Menú: «Empezar sesión de estudio» con submenú de asignaturas (y temas) y «Otra…»,
+    «Terminar sesión» si hay una, progreso del día («Hoy: 45/120 min, 38 %»), racha
+  - [ ] 14.2 Colores gris/verde/amarillo/rojo con el estudio activado (decisión 9)
+  - [ ] 14.3 Tooltip: asignatura y tema, tiempo, enfoque, objetivo y racha (máx. 127 caracteres)
+    - _Requisitos: 10.5, 13.1, 13.2, 13.4, 15.1–15.6_
 
-- [ ] 19. Error handling and recovery
-  - [ ] 19.1 Implement configuration error handling
-    - Handle invalid study_config.json → use defaults, notify user
-    - Handle missing subjects → prompt to add first
-    - Handle invalid blocklist entries → log warning, skip entry
-    - _Requirements: 19.1_
-  
-  - [ ] 19.2 Implement permission error handling
-    - Handle hosts file access denied → notify user, disable website blocking
-    - Handle process termination access denied → log warning, count as distraction
-    - _Requirements: 19.2_
-  
-  - [ ] 19.3 Implement state recovery
-    - Handle corrupted study_session.json → recover from events log
-    - Handle corrupted stats.db → rebuild from events.json
-    - Handle missing achievement unlock date → use earliest from logs
-    - _Requirements: 19.3, 19.4_
-  
-  - [ ] 19.4 Implement timeout handling
-    - Handle subject selection timeout → use "Uncategorized"
-    - Handle break reminder ignored → count as missed, continue session
-    - _Requirements: 19.5_
-  
-  - [ ] 19.5 Add error logging and user notifications
-    - Log all errors to log file with full context
-    - Display critical errors in modal dialog
-    - Display recoverable errors as tray notification
-    - Display minor errors in log only
-    - _Requirements: 19.6_
+- [ ] 15. Ventanas de la sesión (`study_dialogs.py`, Tk con el estilo de la app)
+  - [ ] 15.1 Elegir asignatura y tema: lista de asignaturas con sus temas, «Nueva…», la última
+    preseleccionada, cuenta atrás visible de 30 s → «Sin categoría»
+  - [ ] 15.2 Aviso de recordatorio («Hecho», «Posponer N min»), no modal y siempre encima
+  - [ ] 15.3 Resumen al terminar: duración, enfoque, distracciones, descansos, objetivo y logros
+  - [ ] 15.4 Avisos de logro, de objetivo cumplido y de racha rota (notificación de la bandeja)
+  - [ ]* 15.5 **Property 31: el resumen muestra la duración, la puntuación y las distracciones
+    reales.** Tests con Tk real, como los de los diálogos de No molestar
+    - _Requisitos: 2.3, 2.4, 5.4, 5.5, 8.3, 9.3, 10.3, 10.4, 13.6_
 
-- [ ] 20. Performance optimization and testing
-  - [ ] 20.1 Implement performance optimizations
-    - Cache process list for 2-second intervals in DistractionBlocker
-    - Cache platform detection results per app ID
-    - Cache parsed hosts file between modifications
-    - Lazy load achievement definitions
-    - Background thread for stats aggregation
-    - _Requirements: 18.1, 18.2, 18.3_
-  
-  - [ ] 20.2 Verify resource limits
-    - Measure CPU usage: idle ≤0.1%, active ≤1.0%
-    - Measure memory usage: total ≤100 MB
-    - Measure response times: UI actions ≤200ms, dashboard ≤2s
-    - _Requirements: 18.1, 18.2, 18.3, 18.4_
-  
-  - [ ] 20.3 Run full test suite
-    - Run all existing 454 tests for Spotify Coordinator
-    - Run all new unit tests for study components
-    - Run all property-based tests (100+ iterations per property)
-    - Verify 94% coverage maintained or improved
-    - _Requirements: 16.1, 16.2_
+- [ ] 16. Punto de control 4
+  - Flujo completo en test de punta a punta (MockSMTC + títulos falsos + procesos falsos):
+    detección → asignatura → bloqueo → recordatorio → fin → estadísticas.
 
-- [ ] 21. Integration testing
-  - [ ] 21.1 Test end-to-end session flow
-    - Start app → detect learning platform → prompt subject → block distractions → complete session → verify stats
-    - _Requirements: 1.1, 2.3, 3.2, 4.2, 13.6_
-  
-  - [ ] 21.2 Test distraction blocking functionality
-    - Activate blocking → launch blocked app → verify termination within 2s
-    - Access blocked website → verify redirect to 127.0.0.1
-    - _Requirements: 3.2, 4.3_
-  
-  - [ ] 21.3 Test break reminders
-    - Start session → wait for break interval → verify notification appears
-    - Snooze reminder → verify re-notification after snooze duration
-    - Enable DND → verify reminders suppressed
-    - _Requirements: 5.2, 5.4, 5.6_
-  
-  - [ ] 21.4 Test gamification features
-    - Complete study sessions → verify focus scores calculated correctly
-    - Reach achievement thresholds → verify unlock notifications
-    - Study consecutive days → verify streak updates
-    - Reach goal targets → verify achievement notifications
-    - _Requirements: 10.1, 10.2, 10.3, 8.3, 11.1_
-  
-  - [ ] 21.5 Test dashboard generation
-    - Record various study sessions across subjects
-    - Generate dashboard for 7/30/90 day periods
-    - Verify all charts render correctly
-    - Verify data accuracy matches manual calculation
-    - _Requirements: 12.1-12.9_
+### Fase 5 — Ventana de configuración y dashboard
 
-- [ ] 22. Documentation and deployment
-  - [ ] 22.1 Update README.md
-    - Add Focus Study Assistant overview section
-    - Document new configuration options in table
-    - Add study tracking usage examples
-    - Add distraction blocking setup instructions
-    - Add wellness and gamification feature descriptions
-    - Add privacy and security section
-    - _Requirements: 17.5_
-  
-  - [ ] 22.2 Create installation and migration guide
-    - Document new dependency (psutil)
-    - Document database migration process
-    - Document admin rights requirement for website blocking
-    - Document backwards compatibility guarantees
-    - Document rollback strategy
-    - _Requirements: 16.3, 16.5, 16.6_
-  
-  - [ ] 22.3 Create user guide
-    - Document how to start/end study sessions
-    - Document how to configure subjects and topics
-    - Document how to set up distraction blocking
-    - Document how to configure wellness reminders
-    - Document how to set study goals
-    - Document how to view achievements and streaks
-    - Document how to access study dashboard
-    - Document how to export statistics
-  
-  - [ ] 22.4 Prepare release artifacts
-    - Update requirements.txt with final versions
-    - Update version number in all relevant files
-    - Generate final test coverage report
-    - Create release notes with feature summary
-    - Create demo screenshots for documentation
+- [ ] 17. Secciones nuevas en `settings.html`
+  - [ ] 17.1 Estudio: activar, asignaturas y temas (añadir, renombrar, borrar), plataformas
+    personalizadas, inicio y fin automáticos
+  - [ ] 17.2 Bloqueo: activar, apps (chips + selector de .exe), webs, instalar o quitar la
+    tarea de permisos con su explicación, «Probar»
+  - [ ] 17.3 Bienestar: interruptor y deslizador por tipo, posponer
+  - [ ] 17.4 Objetivos y logros: objetivo diario, objetivos semanales por asignatura, racha
+    mínima, logros conseguidos y racha actual (solo lectura)
+  - [ ] 17.5 Privacidad: qué se guarda y qué no; «Borrar datos de estudio» (con confirmación)
+  - [ ] 17.6 Exportar e importar perfil (`config.json` completo, validado al importar)
+    - _Requisitos: 14.1–14.7, 17.4, 17.5_
 
-- [ ] 23. Final validation and release
-  - Ensure all property-based tests pass with 100+ iterations
-  - Ensure all integration tests pass
-  - Ensure all existing 454 tests still pass
-  - Verify performance metrics meet requirements (CPU, memory, response times)
-  - Verify privacy requirements met (no network calls, data sanitization)
-  - Verify backwards compatibility with existing Spotify Coordinator features
-  - Verify documentation complete and accurate
-  - Ask the user if questions arise.
+- [ ] 18. Dashboard de estudio (`dashboard_template.html`)
+  - [ ] 18.1 Pestañas «Estudio» y «Spotify» (la v1 intacta); en Estudio: cifra principal (horas
+    del periodo), enfoque medio, racha actual y más larga, objetivo del día
+  - [ ] 18.2 Tiempo por asignatura (barras horizontales con desglose por tema), puntuación de
+    enfoque en el tiempo (línea), calendario de rachas (mapa de calor), horas y días de la semana
+    más productivos, distracciones por tipo, descansos hechos o no, objetivos (barras de
+    progreso), logros (rejilla con fecha)
+  - [ ] 18.3 Filtro por asignatura además del periodo; mismo validador de paleta, tooltips,
+    vista de tabla y comprobación en Chrome headless que en la v1
+    - _Requisitos: 2.7, 8.5, 9.5, 10.6, 11.6, 11.7, 12.1–12.9, 18.6_
+
+- [ ] 19. Punto de control 5
+  - Capturas revisadas de la ventana y del dashboard, en oscuro y en claro, y en móvil.
+
+### Fase 6 — Datos, privacidad y errores
+
+- [ ] 20. Compatibilidad y migración
+  - [ ] 20.1 Un `config.json`, un `events.json` y un `stats.db` de la v1 funcionan sin cambios
+    (sin migración destructiva: los eventos nuevos se añaden a los de siempre)
+  - [ ]* 20.2 **Property 33** sobre ficheros reales de la v1; los tests de la v1 siguen pasando
+    - _Requisitos: 16.1–16.6_
+
+- [ ] 21. Privacidad
+  - [ ] 21.1 `sanitize_target`: solo dominio (sin ruta ni consulta) o nombre del .exe (sin ruta)
+  - [ ] 21.2 Borrar datos de estudio: quita los eventos de estudio de `events.json` (con el
+    mismo bloqueo entre procesos), `study_state.json` y la sección del hosts; conserva lo de
+    Spotify
+  - [ ] 21.3 `test_privacy.py` ampliado: ningún módulo nuevo importa red; ni títulos ni URLs en
+    eventos, log ni exportación
+    - _Requisitos: 17.1–17.6_
+
+- [ ] 22. Errores y recuperación
+  - [ ] 22.1 Hosts o tarea fallan → aviso y se sigue sin bloquear webs
+  - [ ] 22.2 Sesión interrumpida → recuperada al arrancar (5.4)
+  - [ ] 22.3 Todo error al log con contexto; aviso en la bandeja si afecta al usuario
+    - _Requisitos: 19.1–19.6_
+
+- [ ] 23. Rendimiento
+  - [ ] 23.1 Medir con la app real: en reposo ≤ 0,1 %; con sesión y bloqueo ≤ 1 %; memoria
+    ≤ 100 MB; cada comprobación de procesos ≤ 500 ms; dashboard de 90 días ≤ 2 s
+    - _Requisitos: 18.1–18.6_
+
+### Fase 7 — Pruebas de punta a punta
+
+- [ ] 24. Tests e2e (marca `e2e`, como en la v1)
+  - [ ] 24.1 Sesión automática completa con plataforma detectada y asignatura elegida
+  - [ ] 24.2 Sesión manual desde la bandeja con bloqueo de una app real de prueba
+  - [ ] 24.3 Recordatorio, posponer y No molestar
+  - [ ] 24.4 Logros, racha y objetivo (adelantando el reloj, como en la v1)
+  - [ ] 24.5 Recuperación tras cerrar la app con una sesión en marcha
+    - _Requisitos: todos_
+
+### Fase 8 — Documentación
+
+- [ ] 25. README y guía de uso en español: sesiones, asignaturas, bloqueo (con la tarea de
+  permisos y cómo quitarla), bienestar, objetivos, logros, dashboard, privacidad, migración
+  desde la v1
+  - _Requisitos: 17.5, 20.6_
+
+### Fase 9 — Idiomas
+
+- [ ] 26. Español e inglés
+  - [ ] 26.1 `i18n.py` con los textos en `locales/es.json` y `locales/en.json`; idioma de
+    Windows en el primer arranque; ajuste `language` en la configuración
+  - [ ] 26.2 Pasar a claves los textos de la bandeja, los diálogos, el botón, la ventana de
+    configuración y el dashboard
+  - [ ] 26.3 Fechas y números con el formato del idioma; README en inglés
+    - _Requisitos: 20.1–20.6_
+
+- [ ] 27. Punto de control final
+  - Todos los tests (v1 + v2) pasan, cobertura ≥ 94 %, rendimiento medido, privacidad
+    comprobada, documentación al día.
 
 ## Notes
 
-- Tasks marked with `*` are optional property-based tests and can be skipped for faster MVP
-- Each task references specific requirements for traceability
-- Checkpoints ensure incremental validation at major milestones
-- Property tests validate universal correctness properties from design document
-- Unit tests validate specific examples and edge cases
-- All new features disabled by default for backwards compatibility
-- Existing 454 tests must continue to pass throughout implementation
-- Focus on testability: pure logic separated from system integration
+- Las tareas con `*` son tests (no opcionales en la práctica: se hacen con cada tarea).
+- Cada fase termina con todos los tests pasando, un commit en su rama y la app reiniciada.
+- Las propiedades numeradas son las del diseño (`design.md`).
+- Nunca se toca el hosts real en los tests; las pruebas de bloqueo usan un hosts temporal y
+  un proceso lanzado por el propio test.
 
 ## Task Dependency Graph
 
 ```json
 {
   "waves": [
-    { "id": 0, "tasks": ["1"] },
-    { "id": 1, "tasks": ["2.1", "2.2", "2.3", "2.4"] },
-    { "id": 2, "tasks": ["3.1", "4.1", "6.1", "7.1", "7.5", "9.1"] },
-    { "id": 3, "tasks": ["3.2", "3.3", "4.2", "4.3", "6.2", "7.2", "7.3", "9.2"] },
-    { "id": 4, "tasks": ["3.4", "3.5", "4.4", "6.3", "7.4", "7.6", "9.3"] },
-    { "id": 5, "tasks": ["3.6", "3.7", "4.5", "6.4", "6.5", "7.7", "7.8", "9.4", "9.5"] },
-    { "id": 6, "tasks": ["7.9", "7.10", "10.1"] },
-    { "id": 7, "tasks": ["7.11", "10.2", "11.1"] },
-    { "id": 8, "tasks": ["10.3", "11.2", "11.3"] },
-    { "id": 9, "tasks": ["11.3", "11.4", "11.5", "13.1"] },
-    { "id": 10, "tasks": ["13.2", "13.3", "14.1"] },
-    { "id": 11, "tasks": ["14.2", "14.3", "14.4", "15.1"] },
-    { "id": 12, "tasks": ["14.5", "14.6", "15.2", "15.3"] },
-    { "id": 13, "tasks": ["14.7", "15.4", "15.5", "17.1"] },
-    { "id": 14, "tasks": ["17.2", "17.3", "18.1"] },
-    { "id": 15, "tasks": ["17.4", "18.2", "18.3", "19.1"] },
-    { "id": 16, "tasks": ["18.4", "19.2", "19.3", "19.4"] },
-    { "id": 17, "tasks": ["19.5", "20.1", "21.1"] },
-    { "id": 18, "tasks": ["20.2", "20.3", "21.2", "21.3"] },
-    { "id": 19, "tasks": ["21.4", "21.5", "22.1"] },
-    { "id": 20, "tasks": ["22.2", "22.3", "22.4"] }
+    { "id": 0, "tasks": ["1.1", "1.4", "2.1", "3.1"] },
+    { "id": 1, "tasks": ["1.2", "1.3", "2.2", "2.3", "2.4", "2.5", "3.2", "3.3"] },
+    { "id": 2, "tasks": ["4"] },
+    { "id": 3, "tasks": ["5.1", "6.1", "7.1", "7.2", "8.1"] },
+    { "id": 4, "tasks": ["5.2", "5.3", "5.4", "5.5", "6.2", "6.3", "6.4", "7.3", "7.4", "8.2", "8.3"] },
+    { "id": 5, "tasks": ["5.6", "6.5", "7.5", "7.6", "8.4", "9"] },
+    { "id": 6, "tasks": ["10.1", "10.2", "10.3", "11.1"] },
+    { "id": 7, "tasks": ["10.4", "11.2", "11.3", "11.4", "11.5", "12"] },
+    { "id": 8, "tasks": ["13.1", "13.2", "13.3", "13.4", "13.5"] },
+    { "id": 9, "tasks": ["14.1", "14.2", "14.3", "15.1", "15.2", "15.3", "15.4", "15.5", "16"] },
+    { "id": 10, "tasks": ["17.1", "17.2", "17.3", "17.4", "17.5", "17.6", "18.1", "18.2", "18.3", "19"] },
+    { "id": 11, "tasks": ["20.1", "20.2", "21.1", "21.2", "21.3", "22.1", "22.2", "22.3", "23.1"] },
+    { "id": 12, "tasks": ["24.1", "24.2", "24.3", "24.4", "24.5"] },
+    { "id": 13, "tasks": ["25", "26.1", "26.2", "26.3", "27"] }
   ]
 }
 ```
