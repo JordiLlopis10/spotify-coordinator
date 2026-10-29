@@ -157,6 +157,16 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
     ignorados +5 sin distracciones), rachas (vivas si se estudió hoy o ayer), objetivos, 27
     logros con fecha deducida recorriendo el historial (nunca se pierden).
   - `wellness.py`: temporizadores de vista/postura/agua, uno a la vez, 2 min para responder.
+  - `study_coordinator.py`: `StudyCoordinator` une todo (sin Tk ni Windows; interfaz `StudyUI`,
+    reloj y bloqueadores inyectados). Solo en el hilo principal: lo de otros hilos entra por
+    `post` (call_soon_threadsafe). main.py llama a `detected(plataforma, suena)` cada 5 s y a
+    `tick()` en cada vuelta; `status` (StudyStatus inmutable) lo lee la bandeja. «Ahora no»
+    vale hasta que la clase desaparezca 5 min. El hosts se aplica/quita en un hilo (tarda); al
+    salir, `shutdown()` lo quita esperando. Asignaturas nuevas del diálogo -> config.json.
+  - `study_dialogs.py`: elegir asignatura (cuenta atrás), recordatorio (esquina contraria al
+    botón, sin robar el foco), resumen y continuar sesión; todo sobre `dnd_dialogs.Card`.
+  - Bandeja con estudio: gris sin sesión, verde estudiando, amarillo recordatorio o DND;
+    menú Empezar (submenú dinámico de asignaturas)/Terminar, «Hoy» y «Racha».
   - `distraction_blocker.py`: `AppBlocker` (hilo con psutil cada `check_seconds`, `PROTECTED`
     nunca, ni esta app; una app que se reabre cuenta una vez por minuto). Webs: `HostsBlocker`
     escribe `blocking_request.json` y lanza la tarea `SpotifyCoordinator-Hosts`
@@ -199,7 +209,7 @@ Flujo: eventos WinRT (otros hilos) → `call_soon_threadsafe` → `MediaWatcher.
 
 ## Comandos
 ```powershell
-.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 686 a 29/10/2026)
+.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 731 a 29/10/2026)
 .\.venv\Scripts\python -m pytest -q -m "not visual and not e2e"   # rápido
 .\.venv\Scripts\python -m pytest -q --cov    # cobertura (.coveragerc)
 .\run.bat --debug                            # ejecutar con logs detallados

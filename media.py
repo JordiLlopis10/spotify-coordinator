@@ -5,6 +5,7 @@ import asyncio
 import itertools
 import logging
 import winreg
+from dataclasses import dataclass
 from typing import Callable, Mapping
 
 from winrt.windows.media.control import (
@@ -73,6 +74,15 @@ def firefox_aliases() -> dict[str, str]:
 def printable(text: str) -> str:
     """Para el log: los app id los pone cada app y podrían traer saltos de línea."""
     return text if text.isprintable() else text.encode("unicode_escape").decode("ascii")
+
+
+@dataclass(frozen=True)
+class VideoDetails:
+    """La sesión de vídeo actual, para detectar plataformas educativas (v2.0). Los textos no se
+    guardan ni se escriben en el log."""
+    app_id: str
+    playing: bool
+    texts: tuple[str, ...]   # título y artista que da el navegador
 
 
 def _state(session: Session | None) -> str:
@@ -222,6 +232,22 @@ class MediaWatcher:
         if snap != self._last:
             self._last = snap
             self._on_snapshot(snap)
+
+    async def video_details(self) -> VideoDetails | None:
+        """La sesión de vídeo que se está vigilando, o None si no hay."""
+        try:
+            video = self._pick_video(self._sessions())
+        except OSError:
+            return None
+        if video is None:
+            return None
+        texts: tuple[str, ...] = ()
+        try:
+            props = await video.try_get_media_properties_async()
+            texts = tuple(t.strip() for t in (props.title or "", props.artist or "") if t.strip())
+        except OSError:
+            pass
+        return VideoDetails(video.source_app_user_model_id, _state(video) == PLAYING, texts)
 
     async def spotify_track(self) -> str | None:
         """"Artista — Canción" de la sesión de Spotify, o None si no hay datos."""

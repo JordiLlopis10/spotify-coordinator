@@ -9,3 +9,26 @@ settings.register_profile("default", deadline=None)
 settings.register_profile("thorough", deadline=None, max_examples=1000,
                           suppress_health_check=[HealthCheck.too_slow])
 settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "default"))
+
+
+# ---- Tk: reintento si no puede leer sus propios ficheros ----------------------------------------
+# Con la máquina cargada (p. ej. --cov), el antivirus a veces tiene bloqueado un instante algún
+# .tcl de la instalación de Python y tk.Tk() falla con «Can't find a usable tk.tcl» aunque el
+# fichero exista. No es un fallo de la app: se reintenta en los tests.
+import time as _time
+import tkinter as _tk
+
+_real_tk_init = _tk.Tk.__init__
+
+
+def _tk_init_with_retry(self, *args, **kwargs):
+    for attempt in range(3):
+        try:
+            return _real_tk_init(self, *args, **kwargs)
+        except _tk.TclError as exc:
+            if "usable" not in str(exc) or attempt == 2:
+                raise
+            _time.sleep(0.3)
+
+
+_tk.Tk.__init__ = _tk_init_with_retry

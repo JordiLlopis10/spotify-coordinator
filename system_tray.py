@@ -56,13 +56,14 @@ def menu_open() -> bool:
 
 
 class TrayStatus(Enum):
-    ACTIVE = "active"
-    PAUSED = "paused"
+    ACTIVE = "active"    # vigilando (con el estudio activado: estudiando)
+    PAUSED = "paused"    # No molestar (o un recordatorio de descanso pendiente)
     ERROR = "error"
+    IDLE = "idle"        # estudio activado y sin sesión
 
 
 COLORS = {TrayStatus.ACTIVE: "#1db954", TrayStatus.PAUSED: "#f5b400",
-          TrayStatus.ERROR: "#e5484d"}
+          TrayStatus.ERROR: "#e5484d", TrayStatus.IDLE: "#8a8f9c"}
 
 
 def make_icon(status: TrayStatus) -> Image.Image:
@@ -73,7 +74,7 @@ def make_icon(status: TrayStatus) -> Image.Image:
     d = ImageDraw.Draw(img)
     d.ellipse((2 * ss, 2 * ss, size - 2 * ss, size - 2 * ss), fill=COLORS[status])
     c, r = size / 2, size * 0.2
-    if status is TrayStatus.ACTIVE:
+    if status in (TrayStatus.ACTIVE, TrayStatus.IDLE):
         d.polygon([(c - r * 0.75, c - r), (c - r * 0.75, c + r), (c + r, c)], fill="white")
     elif status is TrayStatus.PAUSED:
         w = r * 0.55
@@ -118,14 +119,44 @@ def status_text(state: DoNotDisturbState | None, error: str | None, now: float) 
     return f"En pausa (quedan {format_minutes(max(remaining, 1))})"
 
 
-def tooltip(state: DoNotDisturbState | None, error: str | None, now: float) -> str:
-    return f"{APP_NAME}: {status_text(state, error, now)}"[:MAX_TOOLTIP]
+def study_text(study: Any) -> str:
+    """Resumen de estudio para el tooltip ("" sin estudio activado)."""
+    if study is None or not study.enabled:
+        return ""
+    goal = (f"hoy {study.today_minutes:.0f}/{study.daily_goal} min" if study.daily_goal
+            else f"hoy {format_minutes(round(study.today_minutes))}" if study.today_minutes >= 1
+            else "")
+    parts = []
+    if study.active:
+        name = study.subject + (f" ({study.topic})" if study.topic else "")
+        parts += [f"Estudiando {name}", format_minutes(max(1, round(study.minutes))),
+                  f"enfoque {study.focus_score:.0f}"]
+    parts += [p for p in (goal, f"racha {study.streak}" if study.streak else "") if p]
+    return " · ".join(parts)
 
 
-def status_of(state: DoNotDisturbState | None, error: str | None) -> TrayStatus:
+def tooltip(state: DoNotDisturbState | None, error: str | None, now: float,
+            study: Any = None) -> str:
+    text = study_text(study)
+    status = status_text(state, error, now)
+    if text and study.active and not error and state is None:
+        status = text
+    elif text:
+        status = f"{status} · {text}"
+    return f"{APP_NAME}: {status}"[:MAX_TOOLTIP]
+
+
+def status_of(state: DoNotDisturbState | None, error: str | None,
+              study: Any = None) -> TrayStatus:
     if error:
         return TrayStatus.ERROR
-    return TrayStatus.PAUSED if state is not None else TrayStatus.ACTIVE
+    if state is not None:
+        return TrayStatus.PAUSED
+    if study is not None and study.enabled:  # v2.0: gris sin sesión, verde estudiando
+        if study.reminder_pending:
+            return TrayStatus.PAUSED
+        return TrayStatus.ACTIVE if study.active else TrayStatus.IDLE
+    return TrayStatus.ACTIVE
 
 
 def transition_notice(old: tuple[TrayStatus, DoNotDisturbState | None],
@@ -137,9 +168,9 @@ def transition_notice(old: tuple[TrayStatus, DoNotDisturbState | None],
         return ("Error", error or "") if old_status is not TrayStatus.ERROR else None
     if new_state is not None and new_state != old_state:
         return "No molestar activado", dnd_duration_text(new_state)
-    if old_status is TrayStatus.PAUSED and new_status is TrayStatus.ACTIVE:
+    if old_state is not None and new_state is None:  # (no al responder un recordatorio)
         return "Vigilancia reanudada", "El botón vuelve a aparecer al pausar el vídeo."
-    if old_status is TrayStatus.ERROR and new_status is TrayStatus.ACTIVE:
+    if old_status is TrayStatus.ERROR:
         return "Funcionando de nuevo", "Vigilancia activa."
     return None
 
@@ -152,9 +183,18 @@ class SystemTrayIcon:
                  ask_dnd: Callable[[DoNotDisturbMode], None] | None = None,
                  notifications: bool = True,
                  clock: Callable[[], float] = time.time,
-                 icon_factory: Callable[..., Any] = pystray.Icon) -> None:
+                 icon_factory: Callable[..., Any] = pystray.Icon,
+                 study_status: Callable[[], Any] | None = None,
+                 on_start_study: Callable[[str, str], None] | None = None,
+                 on_end_study: Callable[[], None] | None = None) -> None:
         """`ask_dnd(modo)` abre el diálogo de "Otra duración…"/"Hasta las…" (sin él, no se
-        ofrecen). Los callbacks se llaman desde el hilo de pystray."""
+        ofrecen). Los callbacks se llaman desde el hilo de pystray.
+
+        v2.0: `study_status()` devuelve el StudyStatus actual (inmutable); con el estudio
+        activado el menú ofrece empezar y terminar sesiones."""
+        self._study = study_status or (lambda: None)
+        self._on_start_study = on_start_study
+        self._on_end_study = on_end_study
         self._dnd = dnd
         self._on_config, self._on_stats, self._on_exit = on_config, on_stats, on_exit
         self.config_shortcut = ""  # p. ej. "Ctrl+Alt+S": se muestra junto a "Configuración…"
@@ -182,7 +222,7 @@ class SystemTrayIcon:
         status, state = self._current()
         try:
             self._icon = self._factory(APP_NAME, self._images[status],
-                                       tooltip(state, self._error, self._clock()),
+                                       tooltip(state, self._error, self._clock(), self._study()),
                                        self.build_menu())
         except Exception:
             log.exception("No se pudo crear el icono de la bandeja")
@@ -298,7 +338,7 @@ class SystemTrayIcon:
 
     def _current(self) -> tuple[TrayStatus, DoNotDisturbState | None]:
         state = self._dnd.get_state() if self._dnd.is_active(self._clock()) else None
-        return status_of(state, self._error), state
+        return status_of(state, self._error, self._study()), state
 
     def refresh(self) -> None:
         """Actualiza icono, tooltip y menú; notifica si el estado cambió."""
@@ -311,7 +351,7 @@ class SystemTrayIcon:
             status, state = current
             image = (self._images[status]
                      if previous is None or previous[0] is not status else None)
-            title = tooltip(state, self._error, self._clock())
+            title = tooltip(state, self._error, self._clock(), self._study())
             notice = transition_notice(previous, current, self._error) if previous else None
             if not self.notifications:
                 notice = None
@@ -342,6 +382,7 @@ class SystemTrayIcon:
                  self._show_status, default=True),
             sep,
             item("Reanudar ahora", self._resume, visible=paused),
+            *self._study_items(),
             item("No molestar", pystray.Menu(*dnd_items)),
             sep,
             item(lambda _item: "Configuración…" + (f"\t{self.config_shortcut}"
@@ -351,6 +392,54 @@ class SystemTrayIcon:
             sep,
             item("Salir", lambda: self._on_exit()),
         )
+
+    def _study_items(self) -> list[pystray.MenuItem]:
+        """v2.0: sesiones de estudio (ocultas con el estudio desactivado)."""
+        if self._on_start_study is None:
+            return []
+        item, sep = pystray.MenuItem, pystray.Menu.SEPARATOR
+        enabled = lambda _i: bool(getattr(self._study(), "enabled", False))  # noqa: E731
+        idle = lambda _i: enabled(_i) and not self._study().active  # noqa: E731
+        studying = lambda _i: enabled(_i) and self._study().active  # noqa: E731
+
+        def start(subject: str, topic: str) -> Callable[[], None]:
+            return lambda: self._on_start_study(subject, topic)
+
+        def subjects():
+            study = self._study()
+            for name, topics in (study.subjects if study else ()):
+                if topics:
+                    yield item(name, pystray.Menu(
+                        item("Sin tema", start(name, "")),
+                        *(item(topic, start(name, topic)) for topic in topics)))
+                else:
+                    yield item(name, start(name, ""))
+            yield item("Sin categoría", start("", ""))
+
+        def end_text(_i) -> str:
+            s = self._study()
+            return f"Terminar sesión ({s.subject} · {format_minutes(max(1, round(s.minutes)))})"
+
+        def today_text(_i) -> str:
+            s = self._study()
+            if s.daily_goal:
+                pct = min(100, round(100 * s.today_minutes / s.daily_goal))
+                return f"Hoy: {s.today_minutes:.0f}/{s.daily_goal} min ({pct} %)"
+            return f"Hoy: {format_minutes(round(s.today_minutes))}" if s.today_minutes >= 1 \
+                else "Hoy: aún sin estudiar"
+
+        def streak_text(_i) -> str:
+            days = self._study().streak
+            return f"Racha: {days} {'día' if days == 1 else 'días'} 🔥" if days else "Racha: 0 días"
+
+        return [
+            sep,
+            item("Empezar sesión de estudio", pystray.Menu(subjects), visible=idle),
+            item(end_text, lambda: self._on_end_study and self._on_end_study(), visible=studying),
+            item(today_text, None, enabled=False, visible=enabled),
+            item(streak_text, None, enabled=False, visible=enabled),
+            sep,
+        ]
 
     def _status_args(self) -> tuple[DoNotDisturbState | None, str | None, float]:
         return self._current()[1], self._error, self._clock()

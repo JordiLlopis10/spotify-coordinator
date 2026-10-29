@@ -393,3 +393,21 @@ def test_full_flow_with_controller(monkeypatch):
     assert spotify.commands == ["pause", "play"] and spotify.status == PLAYING
     assert calls == ["show", "hide"]
     rig.close()
+
+
+# ---- v2.0: datos del vídeo para detectar plataformas --------------------------------------------
+def test_video_details(rig):
+    rig.smtc.add_session("Spotify.exe", PLAYING, title="Canción", artist="Grupo")
+    rig.smtc.add_session("chrome.exe", PLAYING, title="Tema 3: Redes", artist="Campus Virtual")
+    rig.start()
+    details = rig.loop.run_until_complete(rig.watcher.video_details())
+    assert details.app_id == "chrome.exe" and details.playing
+    assert details.texts == ("Tema 3: Redes", "Campus Virtual")
+
+
+def test_video_details_without_video_or_texts(rig):
+    rig.start()
+    assert rig.loop.run_until_complete(rig.watcher.video_details()) is None
+    rig.smtc.add_session("chrome.exe", PAUSED)
+    details = rig.loop.run_until_complete(rig.watcher.video_details())
+    assert details.texts == () and not details.playing

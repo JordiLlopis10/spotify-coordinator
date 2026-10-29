@@ -11,20 +11,26 @@ import threading
 import time
 import tkinter as tk
 import webbrowser
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from tkinter import messagebox
 
-from config import CONFIG_PATH, Config, load_config_or_recover, read_config
+import platforms
+import study_dialogs
+from config import CONFIG_PATH, Config, load_config_or_recover, read_config, save_config
 from config_gui import ConfigGUI
 from controller import Actions, Controller
 from dnd_dialogs import ASK, PRESETS, ask_and_enable
 from dnd_manager import STATE_PATH, DoNotDisturbManager
 from dnd_state import DoNotDisturbMode
+from distraction_blocker import REQUEST_FILE, RESULT_FILE, HostsBlocker
 from hotkeys import HotkeyManager, format_hotkey
 from media import MediaWatcher
 import settings_window
 from statistics_manager import DB_PATH, EVENTS_PATH, StatisticsManager
+from study_coordinator import DETECT_SECONDS, StudyCoordinator, StudyUI
+from study_session import STATE_PATH as STUDY_STATE_PATH
+from study_session import StudySessionManager
 from system_tray import APP_NAME, SystemTrayIcon
 from ui import ButtonUI
 
@@ -93,11 +99,21 @@ class AppFiles:
     events: Path = EVENTS_PATH
     db: Path = DB_PATH
     dashboard: Path = DASHBOARD_FILE
+    study_state: Path = STUDY_STATE_PATH
+    blocking_request: Path = REQUEST_FILE
+    blocking_result: Path = RESULT_FILE
 
     @classmethod
     def in_folder(cls, folder: Path) -> AppFiles:
         return cls(*(Path(folder) / getattr(cls, name).name
-                     for name in ("config", "dnd_state", "events", "db", "dashboard")))
+                     for name in ("config", "dnd_state", "events", "db", "dashboard",
+                                  "study_state", "blocking_request", "blocking_result")))
+
+
+def opposite_corner(position: str) -> str:
+    """Los avisos de estudio salen en la esquina de enfrente del botón de Spotify."""
+    vertical, horizontal = position.split("_")
+    return f"{vertical}_{'right' if horizontal == 'left' else 'left'}"
 
 
 def _mtime(path: Path) -> int | None:
@@ -193,7 +209,11 @@ async def amain(files: AppFiles = AppFiles()) -> None:
     def start_tray(current: Config) -> SystemTrayIcon | None:
         icon = SystemTrayIcon(dnd, on_config=open_config, on_stats=open_dashboard,
                               on_exit=request_exit,
-                              ask_dnd=request_dnd, notifications=current.show_notifications)
+                              ask_dnd=request_dnd, notifications=current.show_notifications,
+                              study_status=lambda: study.status,
+                              on_start_study=lambda subject, topic: loop.call_soon_threadsafe(
+                                  lambda: study.start_session(subject, topic, manual=True)),
+                              on_end_study=lambda: loop.call_soon_threadsafe(study.end_session))
         icon.config_shortcut = format_hotkey(current.hotkeys.config)
         if icon.start():
             return icon
@@ -244,6 +264,9 @@ async def amain(files: AppFiles = AppFiles()) -> None:
             tray.config_shortcut = format_hotkey(new.hotkeys.config)
         if new.hotkeys != old.hotkeys:
             register_hotkeys(new)
+        study.update_config(new)
+        if tray is not None:
+            tray.refresh()  # el menú de asignaturas sale de la configuración
         watcher.refresh()
 
     # ---- núcleo -------------------------------------------------------------------
@@ -286,6 +309,72 @@ async def amain(files: AppFiles = AppFiles()) -> None:
         video_ended=dnd.on_video_stopped,
     ), is_dnd_active=lambda: dnd.is_active(time.time()))
 
+    # ---- asistente de estudio (v2.0) -----------------------------------------------------
+    reminder_card: list = []  # aviso de descanso visible (solo se toca en el hilo de Tk)
+
+    def show_reminder(reminder, done) -> None:
+        def show(root: tk.Tk) -> None:
+            hide(root)
+            reminder_card[:] = [study_dialogs.show_reminder(
+                root, reminder, done, cfg.ui.theme, opposite_corner(cfg.ui.button_position))]
+        ui.call(show)
+
+    def hide(root: tk.Tk) -> None:
+        for card in reminder_card:
+            if card.win.winfo_exists():
+                card.win.destroy()
+        reminder_card.clear()
+
+    def remember_subject(subject: str, topic: str) -> None:
+        """Asignatura o tema nuevos escritos en el diálogo: a config.json."""
+        subjects = dict(cfg.study.subjects)
+        topics = subjects.get(subject, ())
+        subjects[subject] = topics + ((topic,) if topic and topic not in topics else ())
+        new = replace(cfg, study=replace(cfg.study, subjects=tuple(subjects.items())))
+        try:
+            save_config(new, files.config)
+        except OSError as exc:
+            log.error("No se pudo guardar la asignatura nueva: %s", exc)
+            return
+        reconfigure(new)
+
+    def notify(title: str, message: str) -> None:
+        if tray is not None:
+            tray.show_notification(title, message)
+        else:
+            log.info("%s: %s", title, message)
+
+    study = StudyCoordinator(
+        cfg, stats,
+        StudyUI(
+            ask_subject=lambda name, subjects, default, timeout, done: ui.call(
+                lambda root: study_dialogs.ask_subject(root, name, subjects, default, timeout,
+                                                       done, cfg.ui.theme)),
+            show_reminder=show_reminder,
+            hide_reminder=lambda: ui.call(hide),
+            show_summary=lambda summary: ui.call(lambda root: study_dialogs.show_summary(
+                root, summary, cfg.ui.theme, opposite_corner(cfg.ui.button_position),
+                on_dashboard=lambda: loop.call_soon_threadsafe(open_dashboard))),
+            ask_resume=lambda session, done: ui.call(
+                lambda root: study_dialogs.ask_resume(root, session, done, cfg.ui.theme)),
+            notify=notify,
+            changed=lambda status: tray.refresh() if tray is not None else None,
+        ),
+        post=loop.call_soon_threadsafe,
+        clock=lambda: time.time(),
+        is_dnd_active=lambda: dnd.is_active(time.time()),
+        manager=StudySessionManager(stats.log_event, cfg.study, files.study_state),
+        hosts=HostsBlocker(files.blocking_request, files.blocking_result),
+        on_new_subject=remember_subject,
+    )
+
+    async def detect_class() -> None:
+        """¿Hay una clase? Datos del vídeo + ventanas del navegador o de Zoom/Teams."""
+        details = await watcher.video_details()
+        found = platforms.detect(details.app_id if details else "",
+                                 details.texts if details else (), cfg.study.custom_platforms)
+        study.detected(found, bool(details and details.playing))
+
     async def start_watcher() -> bool:
         """Conecta con SMTC. Si falla, icono rojo y se reintenta desde el bucle."""
         try:
@@ -306,13 +395,14 @@ async def amain(files: AppFiles = AppFiles()) -> None:
         if cfg.system_tray:
             tray = start_tray(cfg)
         register_hotkeys(cfg)
+        study.startup()
         watcher_ready = await start_watcher()
         next_watcher_retry = time.monotonic() + WATCHER_RETRY_SECONDS
         log.info("Vigilando sesiones multimedia (vídeo: %s | música: %s). Para salir: "
                  "bandeja → Salir, o Ctrl+C con consola.",
                  "/".join(cfg.video_apps), cfg.spotify_app)
 
-        next_poll = 0.0
+        next_poll = next_detect = 0.0
         next_config_check = time.monotonic() + CONFIG_CHECK_SECONDS
         config_mtime = _mtime(files.config)
         while not stopping.is_set():
@@ -332,12 +422,17 @@ async def amain(files: AppFiles = AppFiles()) -> None:
                     if new is not None:
                         reconfigure(new)
             controller.tick(now)
+            if study.enabled and watcher_ready and now >= next_detect:
+                next_detect = now + DETECT_SECONDS
+                await detect_class()
+            study.tick()
             try:
                 await asyncio.wait_for(stopping.wait(), TICK_SECONDS)
             except TimeoutError:
                 pass
         log.info("Saliendo (desde la bandeja).")
     finally:
+        study.shutdown()  # cierra la sesión y quita el bloqueo de webs (esperando)
         hotkeys.stop()
         if tray is not None:
             tray.stop()

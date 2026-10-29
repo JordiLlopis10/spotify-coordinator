@@ -221,38 +221,38 @@ real; donde el diseño y este plan difieran, manda este plan.
 
 ### Fase 4 — Integración en la app
 
-- [ ] 13. Controlador y `main.py`
-  - [ ] 13.1 `MediaWatcher` informa de la plataforma educativa en el `Snapshot` (campo nuevo
-    con valor por defecto, para no romper la v1)
-  - [ ] 13.2 `StudyCoordinator` (en `study_session.py`, sin Tk) une sesión, bienestar,
+- [x] 13. Controlador y `main.py`
+  - [x] 13.1 `MediaWatcher.video_details()` (app id, si suena, título y artista) en vez de un
+    campo en `Snapshot`: el controlador de la v1 no cambia; main.py detecta cada 5 s
+  - [x] 13.2 `StudyCoordinator` (en `study_session.py`, sin Tk) une sesión, bienestar,
     bloqueo y gamificación: decide cuándo pedir asignatura, cuándo empezar y acabar, y qué avisos
     mostrar. `main.py` solo lo conecta (tick del bucle principal)
-  - [ ] 13.3 El controlador de la v1 no cambia de comportamiento: sigue pausando Spotify y
+  - [x] 13.3 El controlador de la v1 no cambia de comportamiento: sigue pausando Spotify y
     ofreciendo el botón durante las sesiones
-  - [ ] 13.4 Recarga en caliente de las secciones nuevas (activar o desactivar el estudio o el
+  - [x] 13.4 Recarga en caliente de las secciones nuevas (activar o desactivar el estudio o el
     bloqueo con una sesión en marcha)
-  - [ ]* 13.5 **Property 30: el bloqueo se activa si y solo si está configurado.** **Property
+  - [x]* 13.5 **Property 30: el bloqueo se activa si y solo si está configurado.** **Property
     32: una plataforma detectada sin sesión activa la inicia (si `auto_start`).**
     - _Requisitos: 13.5, 13.7, 16.1, 16.2_
 
-- [ ] 14. Bandeja
-  - [ ] 14.1 Menú: «Empezar sesión de estudio» con submenú de asignaturas (y temas) y «Otra…»,
+- [x] 14. Bandeja
+  - [x] 14.1 Menú: «Empezar sesión de estudio» con submenú de asignaturas (y temas) y «Otra…»,
     «Terminar sesión» si hay una, progreso del día («Hoy: 45/120 min, 38 %»), racha
-  - [ ] 14.2 Colores gris/verde/amarillo/rojo con el estudio activado (decisión 9)
-  - [ ] 14.3 Tooltip: asignatura y tema, tiempo, enfoque, objetivo y racha (máx. 127 caracteres)
+  - [x] 14.2 Colores gris/verde/amarillo/rojo con el estudio activado (decisión 9)
+  - [x] 14.3 Tooltip: asignatura y tema, tiempo, enfoque, objetivo y racha (máx. 127 caracteres)
     - _Requisitos: 10.5, 13.1, 13.2, 13.4, 15.1–15.6_
 
-- [ ] 15. Ventanas de la sesión (`study_dialogs.py`, Tk con el estilo de la app)
-  - [ ] 15.1 Elegir asignatura y tema: lista de asignaturas con sus temas, «Nueva…», la última
+- [x] 15. Ventanas de la sesión (`study_dialogs.py`, Tk con el estilo de la app)
+  - [x] 15.1 Elegir asignatura y tema: lista de asignaturas con sus temas, «Nueva…», la última
     preseleccionada, cuenta atrás visible de 30 s → «Sin categoría»
-  - [ ] 15.2 Aviso de recordatorio («Hecho», «Posponer N min»), no modal y siempre encima
-  - [ ] 15.3 Resumen al terminar: duración, enfoque, distracciones, descansos, objetivo y logros
-  - [ ] 15.4 Avisos de logro, de objetivo cumplido y de racha rota (notificación de la bandeja)
-  - [ ]* 15.5 **Property 31: el resumen muestra la duración, la puntuación y las distracciones
+  - [x] 15.2 Aviso de recordatorio («Hecho», «Posponer N min»), no modal y siempre encima
+  - [x] 15.3 Resumen al terminar: duración, enfoque, distracciones, descansos, objetivo y logros
+  - [x] 15.4 Avisos de logro, de objetivo cumplido y de racha rota (notificación de la bandeja)
+  - [x]* 15.5 **Property 31: el resumen muestra la duración, la puntuación y las distracciones
     reales.** Tests con Tk real, como los de los diálogos de No molestar
     - _Requisitos: 2.3, 2.4, 5.4, 5.5, 8.3, 9.3, 10.3, 10.4, 13.6_
 
-- [ ] 16. Punto de control 4
+- [x] 16. Punto de control 4
   - Flujo completo en test de punta a punta (MockSMTC + títulos falsos + procesos falsos):
     detección → asignatura → bloqueo → recordatorio → fin → estadísticas.
 

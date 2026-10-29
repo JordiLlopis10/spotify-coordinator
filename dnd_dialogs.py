@@ -83,6 +83,109 @@ def ask_until_time(parent: tk.Misc, now: float, theme: str = "dark") -> str | No
                   error="Escribe la hora como HH:MM, por ejemplo 18:30.")
 
 
+class Card:
+    """Ventana sin marco con el estilo de la app: borde de 1 px, cabecera arrastrable con su
+    título en versalitas y ✕, y botones-chip. La usan estos diálogos y los de estudio."""
+
+    def __init__(self, parent: tk.Misc, title: str, theme: str = "dark",
+                 on_close: Callable[[], None] | None = None) -> None:
+        self.c = c = PALETTES.get(theme, PALETTES["dark"])
+        self.win = win = tk.Toplevel(parent)
+        win.withdraw()
+        win.overrideredirect(True)  # sin barra de Windows: cabecera propia, como la configuración
+        win.attributes("-topmost", True)
+        win.configure(bg=c["border"])  # 1 px de borde alrededor del cuerpo
+        scale = win.winfo_fpixels("1i") / 96.0
+        self.s = lambda v: int(round(v * scale))  # noqa: E731
+        self.small = tkfont.Font(win, family="Segoe UI Semibold", size=8)
+        self.font = tkfont.Font(win, family="Segoe UI", size=10)
+        self.bold = tkfont.Font(win, family="Segoe UI Semibold", size=10)
+        self.big = tkfont.Font(win, family="Segoe UI Semibold", size=14)
+        self.entry_font = tkfont.Font(win, family="Segoe UI", size=13)
+        self.body = tk.Frame(win, bg=c["bg"], padx=self.s(22), pady=self.s(16))
+        self.body.pack(padx=1, pady=1, fill="both", expand=True)
+        head = tk.Frame(self.body, bg=c["bg"])
+        head.pack(fill="x")
+        tk.Label(head, text=title.upper(), bg=c["bg"], fg=c["muted"], font=self.small).pack(
+            side="left")
+        close = tk.Label(head, text="✕", bg=c["bg"], fg=c["muted"], font=self.font,
+                         cursor="hand2")
+        close.pack(side="right")
+        close.bind("<Button-1>", lambda _e: (on_close or win.destroy)())
+        drag = {"x": 0, "y": 0}  # arrastrar desde la cabecera
+        head.bind("<ButtonPress-1>", lambda e: drag.update(x=e.x_root - win.winfo_x(),
+                                                             y=e.y_root - win.winfo_y()))
+        head.bind("<B1-Motion>",
+                  lambda e: win.geometry(f"+{e.x_root - drag['x']}+{e.y_root - drag['y']}"))
+
+    def label(self, text: str, font=None, color: str = "text", **pack) -> tk.Label:
+        widget = tk.Label(self.body, text=text, bg=self.c["bg"], fg=self.c[color],
+                          font=font or self.font, anchor="w", justify="left",
+                          wraplength=self.s(340))
+        widget.pack(fill="x", **pack)
+        return widget
+
+    def row(self, **pack) -> tk.Frame:
+        frame = tk.Frame(self.body, bg=self.c["bg"])
+        frame.pack(fill="x", **pack)
+        return frame
+
+    def chip(self, master: tk.Misc, text: str, command: Callable[[], None],
+             primary: bool = False, selected: bool = False) -> tk.Label:
+        c = self.c
+        if primary:
+            bg, hover, fg = c["accent"], c["accent_hover"], "#ffffff"
+        elif selected:
+            bg, hover, fg = c["accent"], c["accent_hover"], "#ffffff"
+        else:
+            bg, hover, fg = c["chip"], c["chip_hover"], c["text"]
+        label = tk.Label(master, text=text, bg=bg, fg=fg,
+                         font=self.font if primary else self.small,
+                         padx=self.s(12), pady=self.s(5), cursor="hand2")
+        label.bind("<Enter>", lambda _e: label.configure(bg=hover))
+        label.bind("<Leave>", lambda _e: label.configure(bg=bg))
+        label.bind("<Button-1>", lambda _e: command())
+        return label
+
+    def entry(self, initial: str = "", **pack) -> tuple[tk.Entry, Callable[[bool], None]]:
+        """Campo de texto con borde; el segundo valor marca o desmarca el error."""
+        c = self.c
+        field = tk.Frame(self.body, bg=c["field"], highlightthickness=1,
+                         highlightbackground=c["accent"], padx=self.s(10))
+        field.pack(fill="x", **pack)
+        entry = tk.Entry(field, font=self.entry_font, bg=c["field"], fg=c["text"],
+                         insertbackground=c["text"], relief="flat", highlightthickness=0,
+                         width=18)
+        entry.insert(0, initial)
+        entry.pack(fill="x", ipady=self.s(6))
+        border = {"color": c["accent"]}
+        entry.bind("<FocusIn>", lambda _e: field.configure(highlightbackground=border["color"]))
+        entry.bind("<FocusOut>", lambda _e: field.configure(highlightbackground=c["border"]))
+
+        def invalid(bad: bool) -> None:
+            border["color"] = c["danger"] if bad else c["accent"]
+            field.configure(highlightbackground=border["color"])
+        return entry, invalid
+
+    def show(self, corner: str | None = None, focus: bool = True) -> None:
+        """Centrada (diálogos) o en una esquina (avisos: "bottom_right"...), sin tapar la
+        barra de tareas."""
+        win = self.win
+        win.update_idletasks()
+        w, h = win.winfo_reqwidth(), win.winfo_reqheight()
+        if corner is None:
+            x, y = (win.winfo_screenwidth() - w) // 2, (win.winfo_screenheight() - h) // 3
+        else:
+            from animation_manager import corner_position
+            from ui import _work_area
+            x, y = corner_position(corner, w, h, _work_area(), self.s(16))
+        win.geometry(f"+{x}+{y}")
+        win.deiconify()
+        win.lift()
+        if focus:
+            win.focus_force()
+
+
 def prompt(parent: tk.Misc, *, question: str, initial: str, presets: list[tuple[str, str]],
            parse: Callable[[str], T | None], error: str, theme: str = "dark") -> T | None:
     """Diálogo modal con el estilo de la app. Devuelve `parse(texto)` o None si se cancela.
@@ -90,60 +193,18 @@ def prompt(parent: tk.Misc, *, question: str, initial: str, presets: list[tuple[
     Mientras el texto no sea válido (`parse` devuelve None), muestra `error` y sigue abierto.
     Un botón rápido rellena el campo y acepta.
     """
-    c = PALETTES.get(theme, PALETTES["dark"])
-    win = tk.Toplevel(parent)
-    win.withdraw()
-    win.overrideredirect(True)  # sin barra de Windows: cabecera propia, como la configuración
-    win.attributes("-topmost", True)
-    win.configure(bg=c["border"])  # 1 px de borde alrededor del cuerpo
-    scale = win.winfo_fpixels("1i") / 96.0
-    s = lambda v: int(round(v * scale))  # noqa: E731
-    small = tkfont.Font(win, family="Segoe UI Semibold", size=8)
-    body_font = tkfont.Font(win, family="Segoe UI", size=10)
-    big = tkfont.Font(win, family="Segoe UI Semibold", size=14)
-    entry_font = tkfont.Font(win, family="Segoe UI", size=13)
+    card = Card(parent, TITLE, theme)
+    win, s = card.win, card.s
     result: dict[str, T] = {}
-
-    body = tk.Frame(win, bg=c["bg"], padx=s(22), pady=s(16))
-    body.pack(padx=1, pady=1, fill="both", expand=True)
-    head = tk.Frame(body, bg=c["bg"])
-    head.pack(fill="x")
-    tk.Label(head, text=TITLE.upper(), bg=c["bg"], fg=c["muted"], font=small).pack(side="left")
-    close = tk.Label(head, text="✕", bg=c["bg"], fg=c["muted"], font=body_font, cursor="hand2")
-    close.pack(side="right")
-    tk.Label(body, text=question, bg=c["bg"], fg=c["text"], font=big, anchor="w").pack(
-        fill="x", pady=(s(6), s(12)))
-
-    field = tk.Frame(body, bg=c["field"], highlightthickness=1, highlightbackground=c["accent"],
-                     padx=s(10))  # el marco lleva el borde; dentro, margen para el texto
-    field.pack(fill="x")
-    entry = tk.Entry(field, font=entry_font, bg=c["field"], fg=c["text"], insertbackground=c["text"],
-                     relief="flat", highlightthickness=0, width=18)
-    entry.insert(0, initial)
-    entry.pack(fill="x", ipady=s(6))
-    border = {"color": c["accent"]}
-    entry.bind("<FocusIn>", lambda _e: field.configure(highlightbackground=border["color"]))
-    entry.bind("<FocusOut>", lambda _e: field.configure(highlightbackground=c["border"]))
-    message = tk.Label(body, text="", bg=c["bg"], fg=c["danger"], font=body_font, anchor="w",
-                       justify="left", wraplength=s(300))
-    message.pack(fill="x", pady=(s(6), 0))
-
-    def chip(master: tk.Misc, text: str, command: Callable[[], None], primary: bool = False):
-        bg, hover = (c["accent"], c["accent_hover"]) if primary else (c["chip"], c["chip_hover"])
-        label = tk.Label(master, text=text, bg=bg, fg="#ffffff" if primary else c["text"],
-                         font=small if not primary else body_font, padx=s(12), pady=s(5),
-                         cursor="hand2")
-        label.bind("<Enter>", lambda _e: label.configure(bg=hover))
-        label.bind("<Leave>", lambda _e: label.configure(bg=bg))
-        label.bind("<Button-1>", lambda _e: command())
-        return label
+    card.label(question, card.big, pady=(s(6), s(12)))
+    entry, invalid = card.entry(initial)
+    message = card.label("", color="danger", pady=(s(6), 0))
 
     def accept() -> None:
         value = parse(entry.get())
         if value is None:
             message.configure(text=error)
-            border["color"] = c["danger"]
-            field.configure(highlightbackground=c["danger"])
+            invalid(True)
             entry.focus_set()
             entry.select_range(0, "end")
             return
@@ -155,30 +216,16 @@ def prompt(parent: tk.Misc, *, question: str, initial: str, presets: list[tuple[
         entry.insert(0, text)
         accept()
 
-    quick = tk.Frame(body, bg=c["bg"])
-    quick.pack(fill="x", pady=(s(4), s(16)))
+    quick = card.row(pady=(s(4), s(16)))
     for text, value in presets:
-        chip(quick, text, lambda v=value: use(v)).pack(side="left", padx=(0, s(6)))
-    buttons = tk.Frame(body, bg=c["bg"])
-    buttons.pack(fill="x")
-    chip(buttons, "Activar", accept, primary=True).pack(side="right")
-    chip(buttons, "Cancelar", win.destroy).pack(side="right", padx=(0, s(8)))
-
-    close.bind("<Button-1>", lambda _e: win.destroy())
+        card.chip(quick, text, lambda v=value: use(v)).pack(side="left", padx=(0, s(6)))
+    buttons = card.row()
+    card.chip(buttons, "Activar", accept, primary=True).pack(side="right")
+    card.chip(buttons, "Cancelar", win.destroy).pack(side="right", padx=(0, s(8)))
     win.bind("<Return>", lambda _e: accept())
     win.bind("<KP_Enter>", lambda _e: accept())
     win.bind("<Escape>", lambda _e: win.destroy())
-    drag = {"x": 0, "y": 0}  # arrastrar desde la cabecera
-    head.bind("<ButtonPress-1>", lambda e: drag.update(x=e.x_root - win.winfo_x(),
-                                                         y=e.y_root - win.winfo_y()))
-    head.bind("<B1-Motion>", lambda e: win.geometry(f"+{e.x_root - drag['x']}+{e.y_root - drag['y']}"))
-
-    win.update_idletasks()
-    w, h = win.winfo_reqwidth(), win.winfo_reqheight()
-    win.geometry(f"+{(win.winfo_screenwidth() - w) // 2}+{(win.winfo_screenheight() - h) // 3}")
-    win.deiconify()
-    win.lift()
-    win.focus_force()
+    card.show()
     entry.focus_set()
     entry.select_range(0, "end")
     win.grab_set()

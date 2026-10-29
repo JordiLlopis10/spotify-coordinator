@@ -125,10 +125,12 @@ class StudyState:
     active: StudySession | None = None
     last_subject: str = ""
     last_topic: str = ""
+    streak_notice_day: str = ""   # "YYYY-MM-DD" del último aviso de racha perdida (uno al día)
 
     def to_dict(self) -> dict[str, Any]:
         return {"active": self.active.to_dict() if self.active else None,
-                "last_subject": self.last_subject, "last_topic": self.last_topic}
+                "last_subject": self.last_subject, "last_topic": self.last_topic,
+                "streak_notice_day": self.streak_notice_day}
 
     @classmethod
     def from_dict(cls, raw: Any) -> StudyState:
@@ -137,8 +139,10 @@ class StudyState:
         active = StudySession.from_dict(raw["active"]) if raw.get("active") else None
         if raw.get("active") and active is None:
             log.warning("La sesión guardada en study_state.json no es válida; se descarta")
+        notice = raw.get("streak_notice_day", "")
         return cls(active, clean_name(raw.get("last_subject", "")) or "",
-                   clean_name(raw.get("last_topic", "")) or "")
+                   clean_name(raw.get("last_topic", "")) or "",
+                   notice if isinstance(notice, str) and len(notice) == 10 else "")
 
 
 def load_state(path: Path = STATE_PATH) -> StudyState:
@@ -195,6 +199,14 @@ class StudySessionManager:
     def update_settings(self, settings: StudySettings) -> None:
         self._settings = settings
 
+    @property
+    def streak_notice_day(self) -> str:
+        return self._state.streak_notice_day
+
+    def mark_streak_notice(self, day: str, now: float) -> None:
+        self._state = replace(self._state, streak_notice_day=day)
+        self._save(now)
+
     def _save(self, now: float) -> None:
         if save_state(self._state, self._path):
             self._saved_at = now
@@ -209,7 +221,7 @@ class StudySessionManager:
         session = StudySession.new(subject, topic, platform, now, manual)
         last = ((session.subject, session.topic) if session.subject != UNCATEGORIZED
                 else self.last_choice)
-        self._state = StudyState(session, *last)
+        self._state = replace(self._state, active=session, last_subject=last[0], last_topic=last[1])
         self._log(EventType.STUDY_STARTED, {
             "session_id": session.id, "subject": session.subject, "topic": session.topic,
             "platform": session.platform, "trigger": "manual" if manual else "auto"})
@@ -230,7 +242,7 @@ class StudySessionManager:
             session.app_distractions, session.website_distractions, session.breaks_done,
             session.breaks_missed)
         self._log(EventType.STUDY_ENDED, record.event_metadata())
-        self._state = StudyState(None, self._state.last_subject, self._state.last_topic)
+        self._state = replace(self._state, active=None)
         self._save(now)
         log.info("Sesión de estudio terminada: %.0f min, enfoque %.0f", record.minutes,
                  record.focus_score)
@@ -241,8 +253,7 @@ class StudySessionManager:
         session = self._state.active
         if session is None:
             return
-        self._state = StudyState(session.seen(now), self._state.last_subject,
-                                 self._state.last_topic)
+        self._state = replace(self._state, active=session.seen(now))
         if now - self._saved_at >= SAVE_SECONDS:
             self._save(now)
 
@@ -275,8 +286,7 @@ class StudySessionManager:
         session = self._state.active
         if session is None:
             return
-        self._state = StudyState(session.with_distraction(kind).seen(now),
-                                 self._state.last_subject, self._state.last_topic)
+        self._state = replace(self._state, active=session.with_distraction(kind).seen(now))
         self._log(EventType.DISTRACTION_BLOCKED, {"session_id": session.id, "kind": kind,
                                                  "target": target})
 
@@ -291,7 +301,6 @@ class StudySessionManager:
         if session is None:
             return
         if outcome in ("done", "missed"):
-            self._state = StudyState(session.with_break(outcome == "done"),
-                                     self._state.last_subject, self._state.last_topic)
+            self._state = replace(self._state, active=session.with_break(outcome == "done"))
         self._log(EventType.BREAK_ANSWERED, {"session_id": session.id, "kind": kind,
                                              "outcome": outcome})

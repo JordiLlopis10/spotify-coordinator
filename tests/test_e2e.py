@@ -375,3 +375,68 @@ def test_second_copy_is_refused():
     finally:
         if first is not None:
             ctypes.windll.kernel32.CloseHandle(first)
+
+
+# ---- v2.0: una sesión de estudio entera ---------------------------------------------------------
+def study_config_text():
+    data = json.loads(base_config())
+    data["study"] = {"enabled": True, "subjects": {"Desarrollo con IA": ["Agentes"]}}
+    data["goals"] = {"daily_minutes": 20}
+    return json.dumps(data)
+
+
+def test_study_session_end_to_end(make_app, monkeypatch):
+    import study_dialogs
+    from study_stats import session_records
+
+    asked, reminders, summaries = [], [], []
+
+    def fake_ask(root, name, subjects, default, timeout, done, theme):
+        asked.append((name, subjects, default))
+        done(("Desarrollo con IA", "Agentes"), False)
+
+    def fake_reminder(root, reminder, done, theme, corner):
+        reminders.append((reminder.kind, corner))
+        done("done")
+        return SimpleNamespace(win=SimpleNamespace(winfo_exists=lambda: False))
+
+    monkeypatch.setattr(study_dialogs, "ask_subject", fake_ask)
+    monkeypatch.setattr(study_dialogs, "show_reminder", fake_reminder)
+    monkeypatch.setattr(study_dialogs, "show_summary",
+                        lambda root, summary, theme, corner, on_dashboard: summaries.append(summary))
+    monkeypatch.setattr(main.platforms, "window_titles", lambda exes: [])  # no mirar tus ventanas
+    app = make_app(study_config_text())
+    app.smtc.add_session("Spotify.exe", PAUSED)
+    chrome = app.smtc.add_session("chrome.exe", PAUSED, title="Clase 4: agentes",
+                                  artist="The Big School")
+    app.start()
+    wait_for(lambda: app.tray._shown and app.tray._shown[0] is TrayStatus.IDLE,
+             what="el icono gris (estudio activado, sin sesión)")
+
+    chrome.set_status(PLAYING)  # la clase empieza: se detecta y se pregunta la asignatura
+    wait_for(lambda: asked, timeout=15, what="la pregunta de la asignatura")
+    assert asked[0][0] == "The Big School"
+    wait_for(lambda: app.tray._shown[0] is TrayStatus.ACTIVE, what="el icono verde (estudiando)")
+
+    app.offset[0] += 21 * 60  # 21 minutos de clase: recordatorio de la vista
+    wait_for(lambda: reminders, timeout=10, what="el recordatorio")
+    assert reminders[0] == ("eye", "top_left")  # enfrente del botón (arriba a la derecha)
+
+    app.menu("Terminar sesión (Desarrollo con IA · 21 min)")
+    wait_for(lambda: summaries, what="el resumen")
+    summary = summaries[0]
+    assert (summary.subject, summary.topic, summary.platform) == (
+        "Desarrollo con IA", "Agentes", "thebigschool")
+    assert summary.breaks_done == 1 and summary.minutes >= 20
+    assert "Primer paso" in summary.new_achievements
+    titles = [t for t, _ in app.notices]
+    assert "🎓 Logro: Primer paso" in titles and "🎯 Objetivo del día cumplido" in titles
+    (record,) = session_records(main_stats_events(app))
+    assert record.subject == "Desarrollo con IA" and record.trigger == "auto"  # empezó sola
+    wait_for(lambda: app.tray._shown[0] is TrayStatus.IDLE)
+
+
+def main_stats_events(app):
+    from statistics_manager import StatisticsManager
+
+    return StatisticsManager(app.files.events, app.files.db).read_events()
