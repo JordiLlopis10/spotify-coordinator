@@ -33,8 +33,8 @@ Solo puede haber una copia en marcha. Para cerrarla: icono de la bandeja → **S
 
 Verde = vigilando, amarillo = No molestar, rojo = error (p. ej. los controles multimedia de
 Windows no responden; la app reintenta sola cada 10 s). El tooltip dice cuánto queda de No
-molestar. Menú: estado, Reanudar ahora, No molestar, Configuración…, Estadísticas…,
-Abrir dashboard… y Salir. Avisa con una notificación al cambiar de estado (se puede quitar).
+molestar. Menú: estado, Reanudar ahora, No molestar, Configuración…, Estadísticas… (abre el
+dashboard) y Salir. Avisa con una notificación al cambiar de estado (se puede quitar).
 
 ### No molestar
 
@@ -49,20 +49,27 @@ Se guarda en `dnd_state.json`: sobrevive a reiniciar la app.
 
 ### Ventana de configuración
 
-Con **Ctrl+Alt+S**, desde la bandeja o con `.\.venv\Scripts\python config_gui.py`. Pestañas:
-General, Tiempos, Botón y animación, Aplicaciones, Estadísticas y Avanzado. Los errores se
-marcan al escribir; **Guardar** aplica y cierra, **Aplicar** aplica sin cerrar, **Vista
-previa** enseña la animación y **Restaurar valores por defecto** no guarda hasta que pulses
-Guardar. Los cambios se aplican sin reiniciar. También vale editar `config.json` a mano: la
-app lo relee a los 2 s (si está a medio escribir, espera a que sea válido).
+Con **Ctrl+Alt+S**, desde la bandeja o con `.\.venv\Scripts\python settings_window.py`.
+Tiene el mismo estilo que el dashboard (oscuro o claro, según «Tema de las ventanas») y seis
+secciones: General, Tiempos, Animación (con vista previa del botón), Aplicaciones,
+Estadísticas (resumen, abrir el dashboard, exportar CSV, borrar eventos antiguos) y Avanzado
+(los atajos se graban pulsando la combinación). Los errores se marcan al escribir;
+**Guardar** aplica y cierra, **Aplicar** aplica sin cerrar y **Restaurar valores por
+defecto** no guarda hasta que pulses Guardar. Los cambios se aplican sin reiniciar (la app
+relee `config.json` cada segundo; editarlo a mano también vale y, si está a medio escribir,
+espera a que sea válido).
+
+Usa Edge WebView2, que viene con Windows 10/11. Si no estuviera, se abre la ventana clásica
+(`config_gui.py`), con las mismas opciones.
 
 ### Estadísticas
 
 Se cuentan botones mostrados, aceptados, descartados y sin respuesta, el tiempo que tardas en
 decidir, el tiempo de vídeo, la app más usada, la hora más activa y los usos de No molestar.
-Bandeja → **Estadísticas…** (resumen de 30 días) o **Abrir dashboard…**: una página con la tasa
+Bandeja → **Estadísticas…** abre el dashboard: una página con la tasa
 de aceptación, las cifras clave y gráficos por día, por hora y por app, para los últimos 7, 30
-o 90 días. Tema oscuro o claro (botón arriba a la derecha), tooltips con el ratón o las flechas
+o 90 días. Abre con el tema de la configuración (el botón de arriba a la derecha lo cambia en la
+página), tooltips con el ratón o las flechas
 del teclado, y cada gráfico se puede ver también como tabla.
 En la pestaña Estadísticas de la configuración: exportar a CSV, guardar el dashboard donde
 quieras y borrar los eventos más antiguos que el periodo de conservación.
@@ -79,6 +86,7 @@ quieras y borrar los eventos más antiguos que el periodo de conservación.
 | `spotify_app` | spotify | nombre de la app de Spotify |
 | `button_text` | ▶ Reanudar Spotify | texto del botón (una línea, hasta 60 caracteres) |
 | `ui.button_position` | bottom_left | `bottom_left`, `bottom_right`, `top_left`, `top_right` |
+| `ui.theme` | dark | `dark` o `light`: ventana de configuración, diálogos y dashboard |
 | `ui.animation.type` | fade_slide | `none`, `fade`, `slide`, `fade_slide` |
 | `ui.animation.duration_ms` | 300 | de 100 a 2000 |
 | `ui.animation.enabled` | true | false = aparece y desaparece sin animar |

@@ -69,12 +69,18 @@ def base_config(**overrides):
 
 
 class RunningApp:
-    def __init__(self, tmp_path, monkeypatch, caplog, config_text):
+    def __init__(self, tmp_path, monkeypatch, caplog, config_text, settings="tk"):
         self.caplog = caplog
         self.files = main.AppFiles.in_folder(tmp_path)
         if config_text is not None:
             self.files.config.write_text(config_text, encoding="utf-8")
         self.smtc = MockSMTC.install(monkeypatch)
+        self.launched = []  # ventanas de configuración nuevas lanzadas (otro proceso)
+        if settings == "tk":  # estos tests manejan la ventana Tk, que corre dentro de la app
+            monkeypatch.setattr(main.settings_window, "available", lambda: False)
+        else:
+            monkeypatch.setattr(main.subprocess, "Popen", lambda cmd, **kw: (
+                self.launched.append(cmd), SimpleNamespace(poll=lambda: None))[1])
         self.offset = [0.0]  # segundos que se adelanta el reloj de main
         monkeypatch.setattr(main, "time", SimpleNamespace(
             time=lambda: time.time() + self.offset[0],
@@ -170,8 +176,8 @@ def make_app(tmp_path, monkeypatch, caplog):
     caplog.set_level(logging.INFO)
     apps = []
 
-    def make(config_text=base_config()):
-        apps.append(RunningApp(tmp_path, monkeypatch, caplog, config_text))
+    def make(config_text=base_config(), settings="tk"):
+        apps.append(RunningApp(tmp_path, monkeypatch, caplog, config_text, settings))
         return apps[-1]
 
     yield make
@@ -219,19 +225,15 @@ def test_daily_use(make_app, tmp_path, monkeypatch):
     app.harness.click("close")
     app.harness.wait_hidden()
 
-    # resumen de estadísticas desde la bandeja
+    # estadísticas desde la bandeja: abre el dashboard con los datos de este uso
     app.menu("Estadísticas…")
-    kind, title, text = wait_for(lambda: app.dialogs)[0]
-    assert kind == "showinfo" and "Estadísticas" in title
-    assert "Botones mostrados: 2" in text
-    assert "Aceptados: 1   Descartados: 1" in text
-    assert "Veces en No molestar: 1" in text
-
-    # dashboard desde la bandeja
-    app.menu("Abrir dashboard…")
     wait_for(lambda: app.opened, what="que se abra el dashboard")
     assert app.opened[0] == app.files.dashboard.resolve().as_uri()
-    assert '"total_button_shows": 2' in app.files.dashboard.read_text(encoding="utf-8")
+    html = app.files.dashboard.read_text(encoding="utf-8")
+    start = html.index("const DATA = ") + len("const DATA = ")
+    month = json.loads(html[start:html.index(";\n", start)])["ranges"]["30"]["summary"]
+    assert (month["total_button_shows"], month["total_accepts"], month["total_dismissals"],
+            month["dnd_usage_count"]) == (2, 1, 1, 1)
 
     # exportar CSV desde la ventana de configuración
     export = tmp_path / "export.csv"
@@ -278,6 +280,22 @@ def test_configuration_changes_from_the_window(make_app):
              what="que el botón use la animación nueva")
     assert app.button._text == "Seguir con la música"
     assert app.harness.run(lambda root: gui._win is None)  # Guardar cierra la ventana
+
+
+def test_config_opens_the_new_settings_window(make_app):
+    """Atajo y bandeja lanzan settings_window.py con las rutas de esta app (otro proceso)."""
+    app = make_app(settings="web")
+    app.start()
+    press("ctrl", "alt", "shift", "f22")
+    wait_for(lambda: app.launched, what="que se lance la ventana nueva")
+    app.menu("Configuración…")
+    wait_for(lambda: len(app.launched) == 2)
+    cmd = app.launched[0]
+    assert Path(cmd[0]).name.lower() == "pythonw.exe" and cmd[1].endswith("settings_window.py")
+    args = dict(zip(cmd[2::2], cmd[3::2]))
+    assert args == {"--config": str(app.files.config), "--events": str(app.files.events),
+                    "--db": str(app.files.db), "--dashboard": str(app.files.dashboard)}
+    assert app.guis == []  # no se abrió la de Tk
 
 
 def test_hand_edited_config_is_reloaded(make_app):

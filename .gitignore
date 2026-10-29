@@ -15,6 +15,7 @@ stats.db.corrupt
 *.tmp
 estadisticas.html
 config.json.bak
+settings_window.log
 .coverage
 htmlcov/
 tests/visual/failed/

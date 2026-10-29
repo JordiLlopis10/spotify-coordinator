@@ -4,6 +4,7 @@ winrt-Windows.Foundation.Collections>=3.2,<4
 winrt-Windows.Media.Control>=3.2,<4
 Pillow>=10,<12
 pystray==0.19.5
+pywebview>=6.2,<7        # ventana de configuración (usa Edge WebView2)
 pytest>=8,<10
 pytest-mock==3.12.0
 hypothesis==6.98.0

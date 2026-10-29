@@ -441,7 +441,9 @@ def test_html_dashboard(tmp_path):
     assert "/*__DATA__*/" not in html
     assert "</script><b>" not in html  # el JSON incrustado no puede cerrar el <script>
     data = dashboard_data(html)
-    assert data["default"] == 30
+    assert data["default"] == 30 and data["theme"] == "dark"
+    stats.generate_html_dashboard(out, theme="light")  # otro tema: se regenera
+    assert dashboard_data(out.read_text(encoding="utf-8"))["theme"] == "light"
     assert sorted(data["ranges"], key=int) == ["7", "30", "90"]
     month = data["ranges"]["30"]
     assert month["summary"]["total_button_shows"] == 3

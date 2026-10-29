@@ -25,16 +25,22 @@ log = logging.getLogger("ui")
 
 MARGIN = 16
 KEY = "#010203"          # color transparente (fuera de la píldora)
-BG = "#191414"           # negro Spotify
-BG_HOVER = "#282828"
-GREEN = "#1db954"
-GREEN_HOVER = "#1ed760"
-CLOSE_FG = "#8a8a8a"
-CLOSE_HOVER_BG = "#3a3a3a"
+# Colores a juego con el dashboard y la ventana de configuración (cristal oscuro, verde-violeta)
+BG = "#13151c"
+BG_HOVER = "#1b1e28"
+BORDER = "#2b2d35"        # borde de 1 px (blanco al 12 % sobre BG)
+BORDER_HOVER = "#3a3d47"
+GREEN = "#1fbf57"         # degradado del icono: verde arriba a la izquierda...
+VIOLET = "#8f7ff0"        # ...violeta abajo a la derecha
+GREEN_HOVER = "#2fd46a"
+VIOLET_HOVER = "#a396f6"
+SEPARATOR = "#2f323b"
+CLOSE_FG = "#9aa0ad"
+CLOSE_HOVER_BG = "#2a2e3a"
 HEIGHT = 36
 HEIGHT_TRACK = 46     # con segunda línea (canción)
 MAX_TEXT = 240         # ancho máximo del texto en px a 96 dpi
-SUBTEXT = "#b3b3b3"
+SUBTEXT = "#b9bcc6"
 PAD = 6
 SLIDE_DISTANCE = 60    # px a 96 dpi
 
@@ -49,39 +55,57 @@ def _work_area() -> tuple[int, int, int, int]:
     return 0, 0, user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
 
 
+def _gradient_disc(size: int, start: str, stop: str) -> Image.Image:
+    """Círculo con degradado diagonal (de arriba a la izquierda a abajo a la derecha)."""
+    a, b = Image.new("RGB", (size, size), start), Image.new("RGB", (size, size), stop)
+    down = Image.linear_gradient("L")                # 0 arriba -> 255 abajo
+    right = down.transpose(Image.Transpose.ROTATE_90)  # 0 a la izquierda -> 255 a la derecha
+    ramp = Image.blend(down, right, 0.5).resize((size, size))  # (x + y) / 2: en diagonal
+    disc = Image.composite(b, a, ramp).convert("RGBA")
+    mask = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(mask).ellipse((0, 0, size - 1, size - 1), fill=255)
+    disc.putalpha(mask)
+    return disc
+
+
 def _render(w: int, h: int, pad: int, icon_d: int, close_w: int, scale: float,
             main_hover: bool, close_hover: bool) -> Image.Image:
-    """Píldora con antialiasing mejorado: se dibuja a SS× y se reduce (tk Canvas no suaviza)."""
-    SS = 8  # Aumentado de 4 a 8 para bordes más suaves
+    """Píldora con antialiasing: se dibuja a SS× y se reduce (tk Canvas no suaviza)."""
+    SS = 8
     img = Image.new("RGBA", (w * SS, h * SS), (1, 2, 3, 0))
     d = ImageDraw.Draw(img)
-    pill = BG_HOVER if main_hover or close_hover else BG
-    # Usar rounded_rectangle con antialiasing mejorado
-    d.rounded_rectangle((0, 0, w * SS - 1, h * SS - 1), radius=h * SS // 2, fill=pill)
-    # círculo verde + triángulo de play
+    hover = main_hover or close_hover
+    # borde de 1 px (a escala) y el cristal oscuro dentro
+    d.rounded_rectangle((0, 0, w * SS - 1, h * SS - 1), radius=h * SS // 2,
+                        fill=BORDER_HOVER if hover else BORDER)
+    b = max(SS, int(scale * SS))
+    d.rounded_rectangle((b, b, w * SS - 1 - b, h * SS - 1 - b), radius=h * SS // 2 - b,
+                        fill=BG_HOVER if hover else BG)
+    # icono: círculo verde-violeta + triángulo de play
     top = (h - icon_d) / 2
-    d.ellipse((pad * SS, top * SS, (pad + icon_d) * SS, (top + icon_d) * SS),
-              fill=GREEN_HOVER if main_hover else GREEN)
-    cx, cy, t = (pad + icon_d / 2) * SS, h * SS / 2, icon_d * 0.22 * SS
-    d.polygon([(cx - t * 0.7, cy - t * 1.3), (cx - t * 0.7, cy + t * 1.3), (cx + t * 1.3, cy)],
+    disc = _gradient_disc(icon_d * SS, *((GREEN_HOVER, VIOLET_HOVER) if main_hover
+                                         else (GREEN, VIOLET)))
+    img.alpha_composite(disc, (int(pad * SS), int(top * SS)))
+    cx, cy, k = (pad + icon_d / 2) * SS, h * SS / 2, icon_d * 0.22 * SS
+    d.polygon([(cx - k * 0.7, cy - k * 1.3), (cx - k * 0.7, cy + k * 1.3), (cx + k * 1.3, cy)],
               fill="white")
     # separador y botón ✕
     sep = (w - close_w) * SS
-    d.line((sep, (top + 3 * scale) * SS, sep, (top + icon_d - 3 * scale) * SS), fill="#3a3a3a",
+    d.line((sep, (top + 4 * scale) * SS, sep, (top + icon_d - 4 * scale) * SS), fill=SEPARATOR,
            width=max(SS, int(scale * SS)))
     x1, y1 = sep + 3 * scale * SS, (top + scale) * SS
     x2, y2 = (w - 7 * scale) * SS, (top + icon_d - scale) * SS
-    d.ellipse((x1, y1, x2, y2), fill=CLOSE_HOVER_BG if close_hover else pill)
+    if close_hover:
+        d.ellipse((x1, y1, x2, y2), fill=CLOSE_HOVER_BG)
     mx, my, k = (x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) * 0.18
     fg = "white" if close_hover else CLOSE_FG
     lw = int(1.6 * SS * scale)
     d.line((mx - k, my - k, mx + k, my + k), fill=fg, width=lw)
     d.line((mx - k, my + k, mx + k, my - k), fill=fg, width=lw)
-    # Reducir con LANCZOS para máxima calidad
-    img_resized = img.resize((w, h), Image.LANCZOS)
-    # Convertir a RGB con KEY como fondo
+    # reducir con LANCZOS y aplanar sobre el color clave (lo que queda fuera es transparente)
+    small = img.resize((w, h), Image.LANCZOS)
     final = Image.new("RGB", (w, h), KEY)
-    final.paste(img_resized, (0, 0), img_resized)
+    final.paste(small, (0, 0), small)
     return final
 
 

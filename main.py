@@ -5,6 +5,7 @@ import asyncio
 import ctypes
 import logging
 import logging.handlers
+import subprocess
 import sys
 import threading
 import time
@@ -22,12 +23,14 @@ from dnd_manager import STATE_PATH, DoNotDisturbManager
 from dnd_state import DoNotDisturbMode
 from hotkeys import HotkeyManager, format_hotkey
 from media import MediaWatcher
-from statistics_manager import DB_PATH, EVENTS_PATH, StatisticsManager, format_summary
+import settings_window
+from statistics_manager import DB_PATH, EVENTS_PATH, StatisticsManager
 from system_tray import APP_NAME, SystemTrayIcon
 from ui import ButtonUI
 
 TICK_SECONDS = 0.25
-CONFIG_CHECK_SECONDS = 2.0  # cada cuánto se mira si config.json cambió (edición a mano)
+CONFIG_CHECK_SECONDS = 1.0  # cada cuánto se mira si config.json cambió (ventana o a mano)
+SETTINGS_CHECK_SECONDS = 5.0  # si la ventana nueva muere antes de esto, se abre la de Tk
 WATCHER_RETRY_SECONDS = 10.0  # reintento si SMTC no responde al arrancar
 SUMMARY_DAYS = 30
 LOG_FILE = Path(__file__).with_name("spotify_coordinator.log")
@@ -124,7 +127,7 @@ async def amain(files: AppFiles = AppFiles()) -> None:
     # ---- acciones que llegan desde otros hilos (bandeja, atajos, botón) -----------
     def request_dnd(mode: DoNotDisturbMode) -> None:
         """Pide el dato si hace falta (en el hilo de Tk) y activa el No molestar."""
-        ui.call(lambda root: ask_and_enable(root, dnd, mode))
+        ui.call(lambda root: ask_and_enable(root, dnd, mode, theme=cfg.ui.theme))
 
     def toggle_dnd() -> None:
         if dnd.is_active(time.time()):
@@ -132,7 +135,8 @@ async def amain(files: AppFiles = AppFiles()) -> None:
         else:
             dnd.enable(DoNotDisturbMode(cfg.hotkeys.dnd_mode), time.time())
 
-    def open_config() -> None:
+    def open_config_tk() -> None:
+        """La ventana de configuración clásica (Tk): si la nueva no se puede abrir."""
         def show(root: tk.Tk) -> None:
             if not config_window or config_window[0].window is None:
                 config_window[:] = [ConfigGUI(
@@ -142,16 +146,35 @@ async def amain(files: AppFiles = AppFiles()) -> None:
             config_window[0].show()
         ui.call(show)
 
-    def show_summary() -> None:
-        def show(root: tk.Tk) -> None:
-            messagebox.showinfo(f"{APP_NAME} · Estadísticas",
-                                format_summary(stats.get_summary(SUMMARY_DAYS), SUMMARY_DAYS),
-                                parent=root)
-        ui.call(show)
+    def open_config() -> None:
+        """La ventana nueva (settings_window.py, otro proceso); guarda en config.json y la
+        recarga en caliente la aplica. Si ya está abierta, ella misma se pone delante."""
+        if not settings_window.available():
+            open_config_tk()
+            return
+        exe = Path(sys.executable)
+        pythonw = exe.with_name("pythonw.exe")
+        command = [str(pythonw if pythonw.exists() else exe), str(Path(settings_window.__file__)),
+                   "--config", str(files.config), "--events", str(files.events),
+                   "--db", str(files.db), "--dashboard", str(files.dashboard)]
+        ctypes.windll.user32.AllowSetForegroundWindow(-1)  # ASFW_ANY: que pueda ponerse delante
+        try:
+            proc = subprocess.Popen(command, creationflags=subprocess.CREATE_NO_WINDOW)
+        except OSError:
+            log.exception("No se pudo abrir la ventana de configuración nueva")
+            open_config_tk()
+            return
+
+        def check() -> None:  # p. ej. sin WebView2: la ventana nueva sale enseguida con error
+            if proc.poll() not in (None, 0):
+                log.error("La ventana de configuración nueva falló (código %s); abro la clásica",
+                          proc.returncode)
+                open_config_tk()
+        threading.Timer(SETTINGS_CHECK_SECONDS, check).start()
 
     def open_dashboard() -> None:
         try:
-            stats.generate_html_dashboard(files.dashboard, SUMMARY_DAYS)
+            stats.generate_html_dashboard(files.dashboard, SUMMARY_DAYS, cfg.ui.theme)
         except OSError as exc:
             log.error("No se pudo generar el dashboard: %s", exc)
             if tray is not None:
@@ -168,8 +191,8 @@ async def amain(files: AppFiles = AppFiles()) -> None:
 
     # ---- bandeja y atajos -------------------------------------------------------
     def start_tray(current: Config) -> SystemTrayIcon | None:
-        icon = SystemTrayIcon(dnd, on_config=open_config, on_stats=show_summary,
-                              on_dashboard=open_dashboard, on_exit=request_exit,
+        icon = SystemTrayIcon(dnd, on_config=open_config, on_stats=open_dashboard,
+                              on_exit=request_exit,
                               ask_dnd=request_dnd, notifications=current.show_notifications)
         icon.config_shortcut = format_hotkey(current.hotkeys.config)
         if icon.start():

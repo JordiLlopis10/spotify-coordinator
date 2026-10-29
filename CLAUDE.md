@@ -116,9 +116,27 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
   avisa con `WM_APPLY` (WM_USER+50, registrado en `icon._message_handlers`, API interna de
   pystray 0.19.5). Con el menú abierto (`menu_open()`, GetGUIThreadInfo) no se reconstruye
   (pystray destruiría el visible) y el hilo de refresco reintenta en 1 s.
-- `config_gui.py` — `ConfigGUI` (Toplevel ttk, 6 pestañas, validación en vivo, vista previa de la
-  animación con la píldora real). `form_from_config`/`config_from_form` son puras. Guardar =
-  escribe + `on_apply` + cierra; Aplicar = igual sin cerrar. `python config_gui.py` la abre sola.
+- `settings_window.py` + `settings.html` — la ventana de configuración (29/10/2026): pywebview
+  (Edge WebView2) en **otro proceso** (pywebview quiere el hilo principal, que en la app es de
+  asyncio). `main.open_config()` lanza `pythonw settings_window.py --config --events --db
+  --dashboard`; si pywebview no está o el proceso muere con error en 5 s, abre `ConfigGUI`.
+  Guarda en config.json y la recarga en caliente (cada 1 s) lo aplica. `SettingsApi` = lo que
+  llama la página (load/validate/save/describe_hotkey/summary/open_dashboard/export_csv/
+  clear_old_events/close/minimize), con las mismas `form_from_config`/`config_from_form`.
+  Ventana sin marco (la barra nativa salía con el color de acento de Windows) con barra propia
+  (`pywebview-drag-region`). Una por config.json (mutex con nombre); la segunda trae la primera
+  al frente (`find_windows`: título + clase WindowsForms, porque la de Tk se titula igual).
+  El `python.exe` del venv es un lanzador: la ventana es de un proceso hijo.
+- `config_gui.py` — `ConfigGUI` (Toplevel ttk), ahora solo respaldo de la anterior. `form_from_config`/
+  `config_from_form` son puras y las comparten las dos. `python config_gui.py` la abre sola.
+- `storage.InterProcessLock` — mutex con nombre (por ruta) para events.json: la ventana de
+  configuración (otro proceso) puede limpiar eventos mientras la app añade. `read_text_retrying`:
+  leer justo durante un os.replace() de otro proceso da PermissionError en Windows (antes la
+  recarga en caliente podía dar un cambio por visto sin leerlo).
+- `ui.theme` (dark/light) en config: ventana de configuración, diálogos de No molestar
+  (`dnd_dialogs.prompt`, Tk sin marco con los colores de la web) y tema inicial del dashboard.
+- El botón flotante (`ui._render`) va a juego: cristal oscuro #13151c con borde de 1 px, icono
+  con degradado verde→violeta; las referencias de `tests/visual/` se regeneraron.
 - `hotkeys.py` — `HotkeyManager` (RegisterHotKey en un hilo con su bucle de mensajes);
   `normalize_hotkey("Alt+Ctrl+S")` → `"ctrl+alt+s"`, `format_hotkey()` para mostrarlo.
 - `dnd_dialogs.py` — diálogos de "Otra duración…" (minutos) y "Hasta las…" (acepta 18:30, 9.05, 18h).
@@ -151,7 +169,7 @@ Flujo: eventos WinRT (otros hilos) → `call_soon_threadsafe` → `MediaWatcher.
 
 ## Comandos
 ```powershell
-.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 454 a 29/10/2026)
+.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 476 a 29/10/2026)
 .\.venv\Scripts\python -m pytest -q -m "not visual and not e2e"   # rápido
 .\.venv\Scripts\python -m pytest -q --cov    # cobertura (.coveragerc)
 .\run.bat --debug                            # ejecutar con logs detallados

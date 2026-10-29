@@ -9,7 +9,7 @@ from hypothesis import strategies as st
 
 from config import (ANIMATION_TYPES, BUTTON_POSITIONS, HOTKEY_DND_MODES, LOG_LEVELS,
                     MAX_BUTTON_TEXT, MAX_DURATION_MS, MIN_DURATION_MS, AnimationSettings, Config,
-                    HotkeySettings, StatisticsSettings, UISettings, clean_button_text)
+                    THEMES, HotkeySettings, StatisticsSettings, UISettings, clean_button_text)
 
 positive = st.floats(min_value=1e-3, max_value=1e6, allow_nan=False, allow_infinity=False)
 app_id = st.text(alphabet=string.ascii_lowercase + string.digits + "._-!", min_size=1,
@@ -37,7 +37,7 @@ configs = st.builds(
     spotify_app=app_id,
     button_text=st.text(max_size=MAX_BUTTON_TEXT).filter(clean_button_text),
     ui=st.builds(UISettings, button_position=st.sampled_from(BUTTON_POSITIONS),
-                 animation=animations),
+                 animation=animations, theme=st.sampled_from(THEMES)),
     statistics=st.builds(StatisticsSettings, enabled=st.booleans(),
                          retention_days=st.integers(1, 3650), auto_cleanup=st.booleans()),
     system_tray=st.booleans(),

@@ -149,7 +149,6 @@ class SystemTrayIcon:
                  on_config: Callable[[], None],
                  on_stats: Callable[[], None],
                  on_exit: Callable[[], None],
-                 on_dashboard: Callable[[], None] | None = None,
                  ask_dnd: Callable[[DoNotDisturbMode], None] | None = None,
                  notifications: bool = True,
                  clock: Callable[[], float] = time.time,
@@ -158,7 +157,6 @@ class SystemTrayIcon:
         ofrecen). Los callbacks se llaman desde el hilo de pystray."""
         self._dnd = dnd
         self._on_config, self._on_stats, self._on_exit = on_config, on_stats, on_exit
-        self._on_dashboard = on_dashboard
         self.config_shortcut = ""  # p. ej. "Ctrl+Alt+S": se muestra junto a "Configuración…"
         self._ask_dnd = ask_dnd
         self.notifications = notifications
@@ -349,9 +347,7 @@ class SystemTrayIcon:
             item(lambda _item: "Configuración…" + (f"\t{self.config_shortcut}"
                                                     if self.config_shortcut else ""),
                  lambda: self._on_config()),
-            item("Estadísticas…", lambda: self._on_stats()),
-            item("Abrir dashboard…", lambda: self._on_dashboard(),
-                 visible=self._on_dashboard is not None),
+            item("Estadísticas…", lambda: self._on_stats()),  # abre el dashboard
             sep,
             item("Salir", lambda: self._on_exit()),
         )

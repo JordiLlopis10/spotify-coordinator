@@ -24,7 +24,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-from storage import atomic_write_text
+from storage import InterProcessLock, atomic_write_text
 
 log = logging.getLogger("stats")
 
@@ -287,6 +287,7 @@ class StatisticsManager:
         self._queue: queue.Queue[Event] = queue.Queue()
         self._log_lock = threading.Lock()    # timestamp + encolar, en orden
         self._file_lock = threading.RLock()  # events.json (añadir, leer, reescribir)
+        self._shared_lock = InterProcessLock.for_file(self._events_path)  # y otros procesos
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._dashboard_key: tuple | None = None  # datos de la última página generada
@@ -315,20 +316,28 @@ class StatisticsManager:
     def flush(self) -> None:
         """Escribe ya los eventos encolados."""
         with self._file_lock:
-            batch: list[Event] = []
-            while True:
-                try:
-                    batch.append(self._queue.get_nowait())
-                except queue.Empty:
-                    break
-            if not batch:
-                return
             try:
-                with open(self._events_path, "a", encoding="utf-8", newline="\n") as fh:
-                    fh.write("".join(e.to_json() + "\n" for e in batch))
-            except OSError as exc:
-                log.error("No se pudo escribir %s (%s); se pierden %d eventos",
-                          self._events_path.name, exc, len(batch))
+                with self._shared_lock:
+                    self._flush_locked()
+            except TimeoutError:  # se quedan en la cola para el siguiente lote
+                log.warning("%s bloqueado por otro proceso; se escribirá después",
+                            self._events_path.name)
+
+    def _flush_locked(self) -> None:
+        batch: list[Event] = []
+        while True:
+            try:
+                batch.append(self._queue.get_nowait())
+            except queue.Empty:
+                break
+        if not batch:
+            return
+        try:
+            with open(self._events_path, "a", encoding="utf-8", newline="\n") as fh:
+                fh.write("".join(e.to_json() + "\n" for e in batch))
+        except OSError as exc:
+            log.error("No se pudo escribir %s (%s); se pierden %d eventos",
+                      self._events_path.name, exc, len(batch))
 
     def start(self) -> None:
         """Hilo de fondo: lotes cada BATCH_SECONDS y mantenimiento (limpieza + agregación)
@@ -389,7 +398,7 @@ class StatisticsManager:
     def clear_old_events(self, days: int = 90) -> int:
         """Borra los eventos de hace más de `days` días. Devuelve cuántos se borraron."""
         cutoff = self._clock() - days * 86400
-        with self._file_lock:
+        with self._file_lock, self._shared_lock:
             events = self.read_events()
             keep = [e for e in events if e.timestamp >= cutoff]
             removed = len(events) - len(keep)
@@ -505,16 +514,18 @@ class StatisticsManager:
 
         dnd.add_listener(listener)
 
-    def generate_html_dashboard(self, output_path: Path | str, days: int = 30) -> bool:
+    def generate_html_dashboard(self, output_path: Path | str, days: int = 30,
+                                theme: str = "dark") -> bool:
         """Página autónoma (dashboard_template.html): gráficos en SVG dibujados por la propia
         página, sin librerías ni nada que descargar. Los datos van incrustados para los
-        periodos de DASHBOARD_RANGES (más `days`, que es el que se ve al abrirla).
+        periodos de DASHBOARD_RANGES (más `days`, que es el que se ve al abrirla). `theme` es el
+        tema con el que abre (el de la configuración; el botón de la página lo cambia solo ahí).
 
         Si nada cambió desde la última vez (mismos eventos, día, periodo y plantilla) y la
         página sigue ahí, no se vuelve a generar. Devuelve True si se escribió.
         """
         output_path = Path(output_path)
-        key = (output_path.resolve(), days, self._events_signature(),
+        key = (output_path.resolve(), days, theme, self._events_signature(),
                date.fromtimestamp(self._clock()), DASHBOARD_TEMPLATE.stat().st_mtime_ns)
         if key == self._dashboard_key and output_path.exists():
             return False
@@ -524,6 +535,7 @@ class StatisticsManager:
         data = {
             "generated": datetime.fromtimestamp(self._clock()).strftime("%Y-%m-%d %H:%M"),
             "default": days,
+            "theme": theme,
             "ranges": {str(n): dashboard_range(by_date, today, n) for n in ranges},
         }
         payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")

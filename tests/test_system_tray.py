@@ -202,16 +202,14 @@ def test_callbacks(env):
     env.click("Estadísticas…")
     env.click("Salir")
     assert env.calls == ["config", "stats", "exit"]
-    assert not env.item("Abrir dashboard…").visible  # sin on_dashboard
+    texts = [it.text for it in env.icon.menu.items]
+    assert "Abrir dashboard…" not in texts  # «Estadísticas…» ya abre el dashboard
 
 
-def test_dashboard_and_shortcut_label(tmp_path):
-    opened = []
-    e = Env(tmp_path, on_dashboard=lambda: opened.append(True))
+def test_shortcut_label(tmp_path):
+    e = Env(tmp_path)
     assert e.tray.start()
     try:
-        e.click("Abrir dashboard…")
-        assert opened == [True]
         e.tray.config_shortcut = "Ctrl+Alt+S"
         e.click("Configuración…\tCtrl+Alt+S")
         assert e.calls == ["config"]

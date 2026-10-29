@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from hotkeys import normalize_hotkey
-from storage import atomic_write_text
+from storage import atomic_write_text, read_text_retrying
 
 log = logging.getLogger("config")
 
@@ -20,6 +20,7 @@ CONFIG_PATH = Path(__file__).with_name("config.json")
 
 ANIMATION_TYPES = ("none", "fade", "slide", "fade_slide")
 BUTTON_POSITIONS = ("bottom_left", "bottom_right", "top_left", "top_right")
+THEMES = ("dark", "light")  # ventanas de la app y tema inicial del dashboard
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 HOTKEY_DND_MODES = ("session", "timed_15", "timed_30", "timed_60")  # valores de DoNotDisturbMode
 MIN_DURATION_MS = 100
@@ -91,6 +92,7 @@ class StatisticsSettings:
 class UISettings:
     button_position: str = "bottom_left"  # uno de BUTTON_POSITIONS
     animation: AnimationSettings = field(default_factory=AnimationSettings)
+    theme: str = "dark"                   # uno de THEMES
 
     @classmethod
     def from_dict(cls, raw: Any) -> UISettings:
@@ -99,6 +101,7 @@ class UISettings:
         if values is None:
             return cls()
         _check_choice(values, "button_position", where, BUTTON_POSITIONS, str.lower)
+        _check_choice(values, "theme", where, THEMES, str.lower)
         if "animation" in values:
             values["animation"] = AnimationSettings.from_dict(values["animation"])
         return cls(**values)
@@ -208,8 +211,8 @@ def read_config(path: Path = CONFIG_PATH) -> Config | None:
     Para la recarga en caliente: un config.json a medio editar no debe devolver la
     aplicación a los valores por defecto.
     """
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8-sig"))  # -sig: admite BOM (Bloc de notas)
+    try:  # -sig: admite BOM (Bloc de notas)
+        raw = json.loads(read_text_retrying(path, encoding="utf-8-sig"))
     except FileNotFoundError:
         return None
     except (OSError, ValueError) as exc:  # JSONDecodeError y UnicodeDecodeError son ValueError

@@ -23,7 +23,8 @@ from PIL import ImageTk
 import ui
 from animation_manager import AnimationManager, corner_position, slide_offset
 from config import (ANIMATION_TYPES, BUTTON_POSITIONS, CONFIG_PATH, HOTKEY_DND_MODES, LOG_LEVELS,
-                    MAX_BUTTON_TEXT, MAX_DURATION_MS, MIN_DURATION_MS, AnimationSettings, Config,
+                    MAX_BUTTON_TEXT, MAX_DURATION_MS, MIN_DURATION_MS, THEMES, AnimationSettings,
+                    Config,
                     HotkeySettings, StatisticsSettings, UISettings, clean_app_id,
                     clean_button_text, load_config, save_config)
 from hotkeys import normalize_hotkey
@@ -49,6 +50,7 @@ ANIMATION_LABELS = {
     "slide": "Deslizar",
     "fade_slide": "Fundido + deslizar",
 }
+THEME_LABELS = {"dark": "Oscuro", "light": "Claro"}
 DND_MODE_LABELS = {
     "session": "Hasta que termine el vídeo",
     "timed_15": "15 minutos",
@@ -70,6 +72,7 @@ LABELS = {
     "animation_duration_ms": "Duración de la animación (ms)",
     "animation_enabled": "Animar el botón",
     "button_position": "Posición del botón",
+    "theme": "Tema de las ventanas",
     "log_level": "Nivel de detalle del log",
     "system_tray": "Mostrar icono en la bandeja",
     "show_notifications": "Mostrar notificaciones",
@@ -102,6 +105,7 @@ def form_from_config(cfg: Config) -> dict[str, Any]:
         "animation_duration_ms": str(cfg.ui.animation.duration_ms),
         "animation_enabled": cfg.ui.animation.enabled,
         "button_position": cfg.ui.button_position,
+        "theme": cfg.ui.theme,
         "log_level": cfg.log_level,
         "system_tray": cfg.system_tray,
         "show_notifications": cfg.show_notifications,
@@ -166,6 +170,7 @@ def config_from_form(form: dict[str, Any]) -> tuple[Config | None, dict[str, str
     kind = choice("animation_type", ANIMATION_TYPES)
     duration = integer("animation_duration_ms", MIN_DURATION_MS, MAX_DURATION_MS)
     position = choice("button_position", BUTTON_POSITIONS)
+    theme = choice("theme", THEMES)
     level = choice("log_level", LOG_LEVELS)
     retention = integer("retention_days", 1)
 
@@ -188,7 +193,7 @@ def config_from_form(form: dict[str, Any]) -> tuple[Config | None, dict[str, str
         spotify_app=spotify,
         button_text=text,
         ui=UISettings(position, AnimationSettings(kind, duration,
-                                                  bool(form["animation_enabled"]))),
+                                                  bool(form["animation_enabled"])), theme),
         statistics=StatisticsSettings(bool(form["statistics_enabled"]), retention,
                                       bool(form["auto_cleanup"])),
         system_tray=bool(form["system_tray"]),
@@ -375,7 +380,7 @@ class ConfigGUI:
             key: tk.BooleanVar(win) if key in BOOL_FIELDS else tk.StringVar(win)
             for key in LABELS if key != "video_apps"}
         self._display = {"animation_type": ANIMATION_LABELS, "button_position": POSITION_LABELS,
-                         "hotkey_dnd_mode": DND_MODE_LABELS}
+                         "hotkey_dnd_mode": DND_MODE_LABELS, "theme": THEME_LABELS}
         self._error_labels: dict[str, list[ttk.Label]] = {}
         self._widgets: dict[str, list[ttk.Widget]] = {}
         self._tab_of: dict[str, int] = {}
@@ -391,6 +396,7 @@ class ConfigGUI:
             self._spin(general, key, 0.5, 3600, 0.5)
         self._field(general, "button_text", ttk.Entry(general, width=30,
                                                       textvariable=self._vars["button_text"]))
+        self._combo(general, "theme", list(THEME_LABELS.values()))
 
         timing = self._tab("Tiempos")
         self._spin(timing, "poll_seconds", 0.25, 60, 0.25)

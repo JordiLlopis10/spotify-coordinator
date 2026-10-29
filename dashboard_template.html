@@ -684,7 +684,8 @@ function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
   themeBtn.setAttribute("aria-label", theme === "dark" ? "Cambiar a tema claro" : "Cambiar a tema oscuro");
 }
-applyTheme(store("dashboard.theme") === "light" ? "light" : "dark");
+const savedTheme = store("dashboard.theme");  // si se cambió en esta página, manda eso
+applyTheme(savedTheme === "light" || savedTheme === "dark" ? savedTheme : DATA.theme === "light" ? "light" : "dark");
 themeBtn.addEventListener("click", () => {
   const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
   store("dashboard.theme", next);
