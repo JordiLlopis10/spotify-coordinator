@@ -172,7 +172,9 @@ async def amain(files: AppFiles = AppFiles()) -> None:
         pythonw = exe.with_name("pythonw.exe")
         command = [str(pythonw if pythonw.exists() else exe), str(Path(settings_window.__file__)),
                    "--config", str(files.config), "--events", str(files.events),
-                   "--db", str(files.db), "--dashboard", str(files.dashboard)]
+                   "--db", str(files.db), "--dashboard", str(files.dashboard),
+                   "--study-state", str(files.study_state),
+                   "--request", str(files.blocking_request), "--result", str(files.blocking_result)]
         ctypes.windll.user32.AllowSetForegroundWindow(-1)  # ASFW_ANY: que pueda ponerse delante
         try:
             proc = subprocess.Popen(command, creationflags=subprocess.CREATE_NO_WINDOW)

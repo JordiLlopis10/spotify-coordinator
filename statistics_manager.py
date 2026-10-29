@@ -439,6 +439,20 @@ class StatisticsManager:
                 log.info("Borrados %d eventos de hace más de %d días", removed, days)
         return removed
 
+    def delete_events(self, kinds: Iterable[EventType]) -> int:
+        """Borra de events.json los eventos de esos tipos (p. ej. todos los de estudio). Devuelve
+        cuántos. Con el mismo bloqueo entre procesos que la escritura de la app."""
+        kinds = set(kinds)
+        with self._file_lock, self._shared_lock:
+            events = self.read_events()
+            keep = [e for e in events if e.event_type not in kinds]
+            removed = len(events) - len(keep)
+            if removed:
+                atomic_write_text(self._events_path, "".join(e.to_json() + "\n" for e in keep))
+                log.info("Borrados %d eventos a petición del usuario", removed)
+        self._dashboard_key = None
+        return removed
+
     # ---- stats.db -------------------------------------------------------
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self._db_path, timeout=1.0)

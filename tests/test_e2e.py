@@ -294,7 +294,10 @@ def test_config_opens_the_new_settings_window(make_app):
     assert Path(cmd[0]).name.lower() == "pythonw.exe" and cmd[1].endswith("settings_window.py")
     args = dict(zip(cmd[2::2], cmd[3::2]))
     assert args == {"--config": str(app.files.config), "--events": str(app.files.events),
-                    "--db": str(app.files.db), "--dashboard": str(app.files.dashboard)}
+                    "--db": str(app.files.db), "--dashboard": str(app.files.dashboard),
+                    "--study-state": str(app.files.study_state),
+                    "--request": str(app.files.blocking_request),
+                    "--result": str(app.files.blocking_result)}
     assert app.guis == []  # no se abrió la de Tk
 
 
