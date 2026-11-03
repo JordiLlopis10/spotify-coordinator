@@ -92,6 +92,14 @@ def acquire_single_instance():
     return handle
 
 
+def already_running_notice() -> None:
+    """Aviso (cuadro de Windows) al abrir el acceso directo con la app ya en marcha."""
+    ctypes.windll.user32.MessageBoxW(
+        None, "Spotify Coordinator ya está en marcha.\n\nLo tienes en la bandeja del sistema, "
+        "junto al reloj (si no lo ves, pulsa la flecha ^).", APP_NAME,
+        0x40 | 0x10000 | 0x40000)  # MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST
+
+
 @dataclass(frozen=True)
 class AppFiles:
     """Dónde guarda la app sus datos: junto al código (los tests usan una carpeta temporal)."""
@@ -475,6 +483,8 @@ def main() -> int:
     log = logging.getLogger("main")
     if acquire_single_instance() is None:
         log.error("Ya hay otra instancia en ejecución.")
+        if "--shortcut" in sys.argv:  # doble clic en el acceso directo: que se note algo
+            already_running_notice()
         return 1
     try:
         asyncio.run(amain())

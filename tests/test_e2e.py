@@ -10,6 +10,7 @@ import csv
 import ctypes
 import json
 import logging
+import os
 import sys
 import threading
 import time
@@ -379,6 +380,37 @@ def test_second_copy_is_refused():
         if first is not None:
             ctypes.windll.kernel32.CloseHandle(first)
 
+
+
+def test_shortcut_launch_with_the_app_running_says_so(monkeypatch):
+    """Doble clic en el acceso directo con la app ya abierta: un aviso, no silencio."""
+    shown = []
+    monkeypatch.setattr(main, "acquire_single_instance", lambda: None)
+    monkeypatch.setattr(main, "already_running_notice", lambda: shown.append(True))
+    monkeypatch.setattr(main, "setup_logging", lambda: None)
+    monkeypatch.setattr(main, "install_excepthooks", lambda: None)
+    monkeypatch.setattr(main.sys, "argv", ["main.py"])
+    assert main.main() == 1 and shown == []  # arranque con Windows o run.bat: solo al log
+    monkeypatch.setattr(main.sys, "argv", ["main.py", "--shortcut"])
+    assert main.main() == 1 and shown == [True]
+
+
+def test_desktop_shortcut_points_to_the_app(tmp_path):
+    import subprocess
+
+    import install_startup
+
+    link = tmp_path / "Spotify Coordinator.lnk"
+    install_startup.create(link, shortcut_flag=True)
+    script = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:SC_LINK);"
+              "$s.TargetPath;$s.Arguments;$s.WorkingDirectory;$s.IconLocation")
+    out = subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True,
+                         text=True, env=dict(os.environ, SC_LINK=str(link)), check=True)
+    target, args, folder, icon = out.stdout.strip().splitlines()
+    assert Path(target).name.lower() == "pythonw.exe"
+    assert args == f'"{install_startup.HERE / "main.py"}" --shortcut'
+    assert Path(folder) == install_startup.HERE
+    assert icon == f"{install_startup.ICON},0" and install_startup.ICON.exists()
 
 # ---- v2.0: una sesión de estudio entera ---------------------------------------------------------
 def study_config_text():

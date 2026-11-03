@@ -402,3 +402,14 @@ def test_idle_tooltip_with_progress():
     assert study_text(StudyStatus(True, today_minutes=75, streak=2)) == "hoy 1 h 15 min · racha 2"
     assert len(tooltip(None, None, T0, StudyStatus(True, True, "x" * 60, "y" * 60, 0, 600, 80,
                                                    600, 900, 300))) == 127
+
+
+def test_app_icon_is_the_dashboard_logo():
+    from system_tray import make_app_icon
+
+    img = make_app_icon(64)
+    assert img.size == (64, 64) and img.mode == "RGBA"
+    assert img.getpixel((0, 0))[3] == 0                 # esquinas redondeadas, transparentes
+    assert img.getpixel((32, 32))[:3] == (255, 255, 255)  # el ▶ blanco
+    green, violet = img.getpixel((14, 14)), img.getpixel((50, 50))
+    assert green[1] > green[2] and violet[2] > violet[1]  # degradado verde → violeta

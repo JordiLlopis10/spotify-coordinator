@@ -27,7 +27,15 @@ Arrancar con Windows (acceso directo en Startup, con pythonw):
 .\.venv\Scripts\python install_startup.py --remove   # desactivar
 ```
 
-Solo puede haber una copia en marcha. Para cerrarla: icono de la bandeja → **Salir**.
+Acceso directo en el escritorio («Spotify Coordinator», con el icono de la app):
+
+```powershell
+.\.venv\Scripts\python install_startup.py --desktop            # crear
+.\.venv\Scripts\python install_startup.py --desktop --remove   # quitar
+```
+
+Solo puede haber una copia en marcha: si abres el acceso directo con la app ya abierta, te
+avisa de que está en la bandeja. Para cerrarla: icono de la bandeja → **Salir**.
 
 ### Icono de la bandeja
 

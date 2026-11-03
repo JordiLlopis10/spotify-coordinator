@@ -87,6 +87,28 @@ def make_icon(status: TrayStatus) -> Image.Image:
     return img.resize((ICON_SIZE, ICON_SIZE), Image.LANCZOS)
 
 
+def make_app_icon(size: int = 256) -> Image.Image:
+    """Icono de la app (acceso directo): el logo del dashboard, cuadrado redondeado con
+    degradado verde→violeta y ▶ blanco."""
+    ss = 4
+    big = size * ss
+    start, end = (0x19, 0xA3, 0x4A), (0x7C, 0x6C, 0xF0)
+    gradient = Image.new("RGBA", (big, big))
+    px = gradient.load()
+    for y in range(big):
+        for x in range(big):
+            t = (x + y) / (2 * (big - 1))  # 135°: de arriba a la izquierda a abajo a la derecha
+            px[x, y] = tuple(round(a + (b - a) * t) for a, b in zip(start, end)) + (255,)
+    mask = Image.new("L", (big, big), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, big - 1, big - 1), radius=big * 0.22, fill=255)
+    img = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    img.paste(gradient, (0, 0), mask)
+    c, r = big / 2, big * 0.22
+    ImageDraw.Draw(img).polygon([(c - r * 0.7, c - r), (c - r * 0.7, c + r), (c + r * 1.05, c)],
+                                fill="white")
+    return img.resize((size, size), Image.LANCZOS)
+
+
 def format_minutes(minutes: int) -> str:
     """45 -> "45 min", 60 -> "1 h", 80 -> "1 h 20 min"."""
     hours, mins = divmod(minutes, 60)

@@ -191,7 +191,9 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
 - `dnd_dialogs.py` — diálogos de "Otra duración…" (minutos) y "Hasta las…" (acepta 18:30, 9.05, 18h).
 - Plan y estado por tareas en `.kiro/specs/enhanced-features-pack/tasks.md` (fases 1-9 y tarea 25 hechas).
 - Relojes: `Controller` usa `time.monotonic()`; DND y estadísticas usan `time.time()` (se persisten).
-- `install_startup.py` — acceso directo en Startup (`--remove` para quitarlo).
+- `install_startup.py` — acceso directo en Startup, o en el escritorio con `--desktop`
+  (`--remove` para quitarlo). Genera `app.ico` (`system_tray.make_app_icon`, ignorado por git).
+  El del escritorio lanza `main.py --shortcut`: si ya hay otra copia, un MessageBox lo dice.
 - `run.bat` (con consola, acepta `--debug`) / `run_silent.bat` (pythonw).
 - `tests/` — `test_controller.py` (lógica), `test_ui_improvements.py` (render), y con hypothesis:
   `test_config.py`, `test_dnd_manager.py`, `test_animation_manager.py` (ventana y reloj falsos),
