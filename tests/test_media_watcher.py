@@ -190,6 +190,17 @@ def test_closed_session_reads_as_none(rig):
     assert rig.last.video == NONE
 
 
+def test_session_without_playback_info_reads_as_none(rig, monkeypatch):
+    """Al cerrar una pestaña, Windows puede dar None en vez del estado (antes: AttributeError
+    en refresh() y ese cambio se perdía)."""
+    chrome = rig.smtc.add_session("chrome.exe", PLAYING)
+    rig.smtc.add_session("Spotify.exe", PAUSED)
+    rig.start()
+    monkeypatch.setattr(chrome, "get_playback_info", lambda: None)
+    rig.watcher.refresh()
+    assert rig.last.video == NONE and rig.last.spotify == S_PAUSED
+
+
 # ---- eventos de Windows ------------------------------------------------------------------
 def test_status_changes_arrive_through_events(rig):
     chrome = rig.smtc.add_session("chrome.exe", PAUSED)
@@ -393,3 +404,21 @@ def test_full_flow_with_controller(monkeypatch):
     assert spotify.commands == ["pause", "play"] and spotify.status == PLAYING
     assert calls == ["show", "hide"]
     rig.close()
+
+
+# ---- v2.0: datos del vídeo para detectar plataformas --------------------------------------------
+def test_video_details(rig):
+    rig.smtc.add_session("Spotify.exe", PLAYING, title="Canción", artist="Grupo")
+    rig.smtc.add_session("chrome.exe", PLAYING, title="Tema 3: Redes", artist="Campus Virtual")
+    rig.start()
+    details = rig.loop.run_until_complete(rig.watcher.video_details())
+    assert details.app_id == "chrome.exe" and details.playing
+    assert details.texts == ("Tema 3: Redes", "Campus Virtual")
+
+
+def test_video_details_without_video_or_texts(rig):
+    rig.start()
+    assert rig.loop.run_until_complete(rig.watcher.video_details()) is None
+    rig.smtc.add_session("chrome.exe", PAUSED)
+    details = rig.loop.run_until_complete(rig.watcher.video_details())
+    assert details.texts == () and not details.playing

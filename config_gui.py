@@ -22,66 +22,72 @@ from PIL import ImageTk
 
 import ui
 from animation_manager import AnimationManager, corner_position, slide_offset
-from config import (ANIMATION_TYPES, BUTTON_POSITIONS, CONFIG_PATH, HOTKEY_DND_MODES, LOG_LEVELS,
-                    MAX_BUTTON_TEXT, MAX_DURATION_MS, MIN_DURATION_MS, THEMES, AnimationSettings,
-                    Config,
-                    HotkeySettings, StatisticsSettings, UISettings, clean_app_id,
-                    clean_button_text, load_config, save_config)
+from config import (ANIMATION_TYPES, BUTTON_POSITIONS, CONFIG_PATH, DEFAULT_BUTTON_TEXT,
+                    HOTKEY_DND_MODES, LOG_LEVELS, MAX_BUTTON_TEXT, MAX_DURATION_MS,
+                    MIN_DURATION_MS, THEMES, AnimationSettings, Config, HotkeySettings,
+                    StatisticsSettings, UISettings, clean_app_id, clean_button_text, load_config,
+                    save_config)
+import study_form
 from hotkeys import normalize_hotkey
+from i18n import SETTINGS as LANGUAGES
+from i18n import N_, _
 from statistics_manager import StatisticsManager, format_summary
 
 log = logging.getLogger("config_gui")
 
-TITLE = "Configuración · Spotify Coordinator"
+TITLE = N_("Configuración · Spotify Coordinator")
 PREVIEW_HOLD_MS = 700  # tiempo visible del botón de muestra entre mostrar y ocultar
 SUMMARY_DAYS = 30
 ERROR_FG = "#c42b1c"
 MUTED_FG = "#5f5f5f"
 
 POSITION_LABELS = {
-    "bottom_left": "Abajo a la izquierda",
-    "bottom_right": "Abajo a la derecha",
-    "top_left": "Arriba a la izquierda",
-    "top_right": "Arriba a la derecha",
+    "bottom_left": N_("Abajo a la izquierda"),
+    "bottom_right": N_("Abajo a la derecha"),
+    "top_left": N_("Arriba a la izquierda"),
+    "top_right": N_("Arriba a la derecha"),
 }
 ANIMATION_LABELS = {
-    "none": "Sin animación",
-    "fade": "Fundido",
-    "slide": "Deslizar",
-    "fade_slide": "Fundido + deslizar",
+    "none": N_("Sin animación"),
+    "fade": N_("Fundido"),
+    "slide": N_("Deslizar"),
+    "fade_slide": N_("Fundido + deslizar"),
 }
-THEME_LABELS = {"dark": "Oscuro", "light": "Claro"}
+THEME_LABELS = {"dark": N_("Oscuro"), "light": N_("Claro")}
+# Los idiomas, cada uno en su idioma (no se traducen): quien no entiende el actual encuentra el suyo.
+LANGUAGE_LABELS = {"auto": N_("Automático (el de Windows)"), "es": "Español", "en": "English"}
 DND_MODE_LABELS = {
-    "session": "Hasta que termine el vídeo",
-    "timed_15": "15 minutos",
-    "timed_30": "30 minutos",
-    "timed_60": "1 hora",
+    "session": N_("Hasta que termine el vídeo"),
+    "timed_15": N_("15 minutos"),
+    "timed_30": N_("30 minutos"),
+    "timed_60": N_("1 hora"),
 }
 SECONDS_FIELDS = {
-    "wait_seconds": "Espera tras pausar el vídeo (s)",
-    "debounce_seconds": "Filtro de parpadeos (s)",
-    "button_timeout_seconds": "Autocierre del botón (s)",
-    "poll_seconds": "Comprobación de respaldo cada (s)",
+    "wait_seconds": N_("Espera tras pausar el vídeo (s)"),
+    "debounce_seconds": N_("Filtro de parpadeos (s)"),
+    "button_timeout_seconds": N_("Autocierre del botón (s)"),
+    "poll_seconds": N_("Comprobación de respaldo cada (s)"),
 }
 LABELS = {
     **SECONDS_FIELDS,
-    "button_text": "Texto del botón",
-    "video_apps": "Apps de vídeo",
-    "spotify_app": "App de música",
-    "animation_type": "Tipo de animación",
-    "animation_duration_ms": "Duración de la animación (ms)",
-    "animation_enabled": "Animar el botón",
-    "button_position": "Posición del botón",
-    "theme": "Tema de las ventanas",
-    "log_level": "Nivel de detalle del log",
-    "system_tray": "Mostrar icono en la bandeja",
-    "show_notifications": "Mostrar notificaciones",
-    "statistics_enabled": "Recoger estadísticas de uso",
-    "retention_days": "Conservar eventos (días)",
-    "auto_cleanup": "Borrar automáticamente los eventos antiguos",
-    "hotkey_config": "Atajo: abrir esta ventana",
-    "hotkey_dnd": "Atajo: No molestar (activar/desactivar)",
-    "hotkey_dnd_mode": "Al activarlo con el atajo",
+    "button_text": N_("Texto del botón"),
+    "video_apps": N_("Apps de vídeo"),
+    "spotify_app": N_("App de música"),
+    "animation_type": N_("Tipo de animación"),
+    "animation_duration_ms": N_("Duración de la animación (ms)"),
+    "animation_enabled": N_("Animar el botón"),
+    "button_position": N_("Posición del botón"),
+    "theme": N_("Tema de las ventanas"),
+    "language": N_("Idioma"),
+    "log_level": N_("Nivel de detalle del log"),
+    "system_tray": N_("Mostrar icono en la bandeja"),
+    "show_notifications": N_("Mostrar notificaciones"),
+    "statistics_enabled": N_("Recoger estadísticas de uso"),
+    "retention_days": N_("Conservar eventos (días)"),
+    "auto_cleanup": N_("Borrar automáticamente los eventos antiguos"),
+    "hotkey_config": N_("Atajo: abrir esta ventana"),
+    "hotkey_dnd": N_("Atajo: No molestar (activar/desactivar)"),
+    "hotkey_dnd_mode": N_("Al activarlo con el atajo"),
 }
 BOOL_FIELDS = ("animation_enabled", "system_tray", "show_notifications", "statistics_enabled",
                "auto_cleanup")
@@ -98,7 +104,8 @@ def form_from_config(cfg: Config) -> dict[str, Any]:
     """Valores del formulario: textos para lo que se escribe, bool para casillas, lista de apps."""
     return {
         **{key: _number_text(getattr(cfg, key)) for key in SECONDS_FIELDS},
-        "button_text": cfg.button_text,
+        "button_text": (_(cfg.button_text) if cfg.button_text == DEFAULT_BUTTON_TEXT
+                        else cfg.button_text),
         "video_apps": list(cfg.video_apps),
         "spotify_app": cfg.spotify_app,
         "animation_type": cfg.ui.animation.type,
@@ -106,6 +113,7 @@ def form_from_config(cfg: Config) -> dict[str, Any]:
         "animation_enabled": cfg.ui.animation.enabled,
         "button_position": cfg.ui.button_position,
         "theme": cfg.ui.theme,
+        "language": cfg.ui.language,
         "log_level": cfg.log_level,
         "system_tray": cfg.system_tray,
         "show_notifications": cfg.show_notifications,
@@ -115,6 +123,7 @@ def form_from_config(cfg: Config) -> dict[str, Any]:
         "hotkey_config": cfg.hotkeys.config,
         "hotkey_dnd": cfg.hotkeys.dnd,
         "hotkey_dnd_mode": cfg.hotkeys.dnd_mode,
+        **study_form.form_from_config(cfg),  # v2.0: la ventana Tk no los muestra pero los conserva
     }
 
 
@@ -127,10 +136,10 @@ def config_from_form(form: dict[str, Any]) -> tuple[Config | None, dict[str, str
         try:
             value = float(text)
         except ValueError:
-            errors[key] = "Escribe un número (p. ej. 1.5)"
+            errors[key] = _("Escribe un número (p. ej. 1.5)")
             return None
         if not 0 < value < math.inf:
-            errors[key] = "Debe ser mayor que 0"
+            errors[key] = _("Debe ser mayor que 0")
             return None
         return value
 
@@ -138,39 +147,44 @@ def config_from_form(form: dict[str, Any]) -> tuple[Config | None, dict[str, str
         try:
             value = int(str(form[key]).strip())
         except ValueError:
-            errors[key] = "Escribe un número entero"
+            errors[key] = _("Escribe un número entero")
             return None
         if value < lo or (hi is not None and value > hi):
-            errors[key] = f"Entre {lo} y {hi}" if hi is not None else f"Al menos {lo}"
+            errors[key] = (_("Entre {min} y {max}").format(min=lo, max=hi) if hi is not None
+                           else _("Al menos {min}").format(min=lo))
             return None
         return value
 
     def choice(key: str, options: tuple[str, ...]) -> str | None:
         if form[key] not in options:
-            errors[key] = "Elige una opción de la lista"
+            errors[key] = _("Elige una opción de la lista")
             return None
         return form[key]
 
     seconds = {key: positive(key) for key in SECONDS_FIELDS}
     apps = [clean_app_id(str(a)) for a in form["video_apps"] if str(a).strip()]
     if None in apps:
-        errors["video_apps"] = "Hay un nombre no válido (una línea, sin tabuladores)"
+        errors["video_apps"] = _("Hay un nombre no válido (una línea, sin tabuladores)")
     elif not apps:
-        errors["video_apps"] = "Añade al menos una app de vídeo"
+        errors["video_apps"] = _("Añade al menos una app de vídeo")
     apps = list(dict.fromkeys(apps))
     spotify = clean_app_id(str(form["spotify_app"]))
     if spotify is None:
-        errors["spotify_app"] = ("No puede estar vacío" if not str(form["spotify_app"]).strip()
-                                 else "Nombre no válido (una línea, sin tabuladores)")
+        errors["spotify_app"] = (_("No puede estar vacío") if not str(form["spotify_app"]).strip()
+                                 else _("Nombre no válido (una línea, sin tabuladores)"))
     text = str(form["button_text"])
+    if text == _(DEFAULT_BUTTON_TEXT):  # el de por defecto, traducido: se guarda el original
+        text = DEFAULT_BUTTON_TEXT
     if not text.strip():
-        errors["button_text"] = "No puede estar vacío"
+        errors["button_text"] = _("No puede estar vacío")
     elif clean_button_text(text) is None:
-        errors["button_text"] = f"Una sola línea, de hasta {MAX_BUTTON_TEXT} caracteres"
+        errors["button_text"] = _("Una sola línea, de hasta {max} caracteres").format(
+            max=MAX_BUTTON_TEXT)
     kind = choice("animation_type", ANIMATION_TYPES)
     duration = integer("animation_duration_ms", MIN_DURATION_MS, MAX_DURATION_MS)
     position = choice("button_position", BUTTON_POSITIONS)
     theme = choice("theme", THEMES)
+    language = choice("language", LANGUAGES) if "language" in form else "auto"
     level = choice("log_level", LOG_LEVELS)
     retention = integer("retention_days", 1)
 
@@ -178,13 +192,14 @@ def config_from_form(form: dict[str, Any]) -> tuple[Config | None, dict[str, str
         try:
             return normalize_hotkey(str(form[key]))
         except ValueError:
-            errors[key] = "Ejemplo: ctrl+alt+s (vacío = sin atajo)"
+            errors[key] = _("Ejemplo: ctrl+alt+s (vacío = sin atajo)")
             return None
 
     hotkey_config, hotkey_dnd = hotkey("hotkey_config"), hotkey("hotkey_dnd")
     if hotkey_dnd and hotkey_dnd == hotkey_config:
-        errors["hotkey_dnd"] = "Ya es el atajo de esta ventana"
+        errors["hotkey_dnd"] = _("Ya es el atajo de esta ventana")
     dnd_mode = choice("hotkey_dnd_mode", HOTKEY_DND_MODES)
+    sections = study_form.sections_from_form(form, errors)
     if errors:
         return None, errors
     return Config(
@@ -193,25 +208,27 @@ def config_from_form(form: dict[str, Any]) -> tuple[Config | None, dict[str, str
         spotify_app=spotify,
         button_text=text,
         ui=UISettings(position, AnimationSettings(kind, duration,
-                                                  bool(form["animation_enabled"])), theme),
+                                                  bool(form["animation_enabled"])), theme,
+                      language),
         statistics=StatisticsSettings(bool(form["statistics_enabled"]), retention,
                                       bool(form["auto_cleanup"])),
         system_tray=bool(form["system_tray"]),
         show_notifications=bool(form["show_notifications"]),
         log_level=level,
         hotkeys=HotkeySettings(hotkey_config, hotkey_dnd, dnd_mode),
+        **sections,
     ), {}
 
 
 def describe_write_error(exc: OSError, path: Path) -> str:
     """Mensaje para el usuario según la causa (permisos, disco lleno, otra)."""
     if isinstance(exc, PermissionError):
-        return (f"No hay permiso para escribir {path.name}.\n"
-                "Comprueba que no esté abierto en otro programa ni sincronizándose "
-                f"(OneDrive) y vuelve a intentarlo.\n\nDetalle: {exc}")
+        return _("No hay permiso para escribir {file}.\nComprueba que no esté abierto en otro "
+                 "programa ni sincronizándose (OneDrive) y vuelve a intentarlo.\n\nDetalle: "
+                 "{error}").format(file=path.name, error=exc)
     if exc.errno == errno.ENOSPC:
-        return "El disco está lleno: libera espacio y vuelve a intentarlo."
-    return f"No se pudo guardar {path.name}:\n{exc}"
+        return _("El disco está lleno: libera espacio y vuelve a intentarlo.")
+    return _("No se pudo guardar {file}:\n{error}").format(file=path.name, error=exc)
 
 
 # ---- ventana -----------------------------------------------------------------------
@@ -266,7 +283,7 @@ class ConfigGUI:
         """Guardar: valida, escribe config.json, aplica y cierra. False si no se guardó."""
         if self._commit() is None:
             return False
-        messagebox.showinfo("Configuración guardada", "Los cambios se han guardado.",
+        messagebox.showinfo(_("Configuración guardada"), _("Los cambios se han guardado."),
                             parent=self._win)
         self.close()
         return True
@@ -277,7 +294,7 @@ class ConfigGUI:
         cfg = self._commit()
         if cfg is None:
             return False
-        self._set_status("Cambios guardados y aplicados")
+        self._set_status(_("Cambios guardados y aplicados"))
         if (cfg.ui.animation, cfg.ui.button_position) != before:
             self.preview_animation()
         return True
@@ -285,14 +302,14 @@ class ConfigGUI:
     def restore_defaults(self) -> None:
         """Pone los valores por defecto en el formulario (no se guardan hasta Guardar/Aplicar)."""
         self._load(form_from_config(Config()))
-        self._set_status("Valores por defecto cargados (sin guardar)")
+        self._set_status(_("Valores por defecto cargados (sin guardar)"))
 
     def preview_animation(self) -> None:
         """Muestra y oculta un botón de muestra con la animación y posición del formulario."""
         form = self.read_form()
         _cfg, errors = config_from_form(form)
         if any(key in errors for key in ANIMATION_FIELDS):
-            self._set_status("Corrige la animación para verla")
+            self._set_status(_("Corrige la animación para verla"))
             return
         settings = AnimationSettings(form["animation_type"], int(form["animation_duration_ms"]),
                                      bool(form["animation_enabled"]))
@@ -303,15 +320,16 @@ class ConfigGUI:
         if cfg is None:
             first = next(iter(errors))
             self._notebook.select(self._tab_of[first])
-            lines = "\n".join(f"• {LABELS[k]}: {msg}" for k, msg in errors.items())
-            messagebox.showerror("Revisa la configuración",
-                                 f"Hay valores no válidos:\n\n{lines}", parent=self._win)
+            lines = "\n".join(f"• {_(LABELS[k])}: {msg}" for k, msg in errors.items())
+            messagebox.showerror(_("Revisa la configuración"),
+                                 _("Hay valores no válidos:\n\n{lines}").format(lines=lines),
+                                 parent=self._win)
             return None
         try:
             save_config(cfg, self._path)
         except OSError as exc:
             log.error("No se pudo guardar %s: %s", self._path, exc)
-            messagebox.showerror("No se pudo guardar", describe_write_error(exc, self._path),
+            messagebox.showerror(_("No se pudo guardar"), describe_write_error(exc, self._path),
                                  parent=self._win)
             return None
         log.info("Configuración guardada en %s", self._path.name)
@@ -322,7 +340,8 @@ class ConfigGUI:
 
     # ---- formulario -----------------------------------------------------
     def read_form(self) -> dict[str, Any]:
-        form: dict[str, Any] = {}
+        # lo que esta ventana no muestra (v2.0) sale de lo guardado, para no perderlo al guardar
+        form: dict[str, Any] = form_from_config(self._saved)
         for key, var in self._vars.items():
             value = var.get()
             labels = self._display.get(key)
@@ -372,15 +391,19 @@ class ConfigGUI:
     # ---- construcción ---------------------------------------------------
     def _build(self) -> None:
         win = self._win = tk.Toplevel(self._master)
-        win.title(TITLE)
+        win.title(_(TITLE))
         win.resizable(False, False)
         win.protocol("WM_DELETE_WINDOW", self.close)
         win.bind("<Escape>", lambda _e: self.close())
         self._vars: dict[str, tk.Variable] = {
             key: tk.BooleanVar(win) if key in BOOL_FIELDS else tk.StringVar(win)
             for key in LABELS if key != "video_apps"}
-        self._display = {"animation_type": ANIMATION_LABELS, "button_position": POSITION_LABELS,
-                         "hotkey_dnd_mode": DND_MODE_LABELS, "theme": THEME_LABELS}
+        self._display = {key: {value: _(text) for value, text in labels.items()}
+                         for key, labels in (("animation_type", ANIMATION_LABELS),
+                                             ("button_position", POSITION_LABELS),
+                                             ("hotkey_dnd_mode", DND_MODE_LABELS),
+                                             ("theme", THEME_LABELS),
+                                             ("language", LANGUAGE_LABELS))}
         self._error_labels: dict[str, list[ttk.Label]] = {}
         self._widgets: dict[str, list[ttk.Widget]] = {}
         self._tab_of: dict[str, int] = {}
@@ -391,62 +414,63 @@ class ConfigGUI:
         self._notebook = ttk.Notebook(outer)
         self._notebook.pack(fill="both", expand=True)
 
-        general = self._tab("General")
+        general = self._tab(_("General"))
         for key in ("wait_seconds", "debounce_seconds", "button_timeout_seconds"):
             self._spin(general, key, 0.5, 3600, 0.5)
         self._field(general, "button_text", ttk.Entry(general, width=30,
                                                       textvariable=self._vars["button_text"]))
-        self._combo(general, "theme", list(THEME_LABELS.values()))
+        self._combo(general, "theme", list(self._display["theme"].values()))
+        self._combo(general, "language", list(self._display["language"].values()))
 
-        timing = self._tab("Tiempos")
+        timing = self._tab(_("Tiempos"))
         self._spin(timing, "poll_seconds", 0.25, 60, 0.25)
         self._spin(timing, "animation_duration_ms", MIN_DURATION_MS, MAX_DURATION_MS, 50)
-        self._note(timing, "La duración de la animación es la misma que en «Botón y animación».")
+        self._note(timing, _("La duración de la animación es la misma que en «Botón y animación»."))
 
         self._build_apps_tab()
 
-        anim = self._tab("Botón y animación")
-        self._combo(anim, "animation_type", list(ANIMATION_LABELS.values()))
+        anim = self._tab(_("Botón y animación"))
+        self._combo(anim, "animation_type", list(self._display["animation_type"].values()))
         self._spin(anim, "animation_duration_ms", MIN_DURATION_MS, MAX_DURATION_MS, 50)
-        self._combo(anim, "button_position", list(POSITION_LABELS.values()))
+        self._combo(anim, "button_position", list(self._display["button_position"].values()))
         self._check(anim, "animation_enabled")
-        self._preview_button = ttk.Button(anim, text="Vista previa", command=self.preview_animation)
+        self._preview_button = ttk.Button(anim, text=_("Vista previa"), command=self.preview_animation)
         self._preview_button.grid(row=self._next_row(anim), column=1, sticky="w", pady=(8, 0))
 
-        advanced = self._tab("Avanzado")
+        advanced = self._tab(_("Avanzado"))
         self._combo(advanced, "log_level", list(LOG_LEVELS))
         self._check(advanced, "system_tray")
         self._check(advanced, "show_notifications")
-        self._note(advanced, "«--debug» al arrancar tiene prioridad sobre el nivel de log.")
+        self._note(advanced, _("«--debug» al arrancar tiene prioridad sobre el nivel de log."))
         for key in ("hotkey_config", "hotkey_dnd"):
             self._field(advanced, key, ttk.Entry(advanced, width=20,
                                                  textvariable=self._vars[key]))
-        self._combo(advanced, "hotkey_dnd_mode", list(DND_MODE_LABELS.values()))
-        self._note(advanced, "Atajos para todo Windows, p. ej. ctrl+alt+s o ctrl+shift+f9 "
+        self._combo(advanced, "hotkey_dnd_mode", list(self._display["hotkey_dnd_mode"].values()))
+        self._note(advanced, _("Atajos para todo Windows, p. ej. ctrl+alt+s o ctrl+shift+f9 "
                              "(vacío = sin atajo). Si otro programa ya usa uno, se avisa y "
-                             "se sigue sin él.")
+                             "se sigue sin él."))
 
         self._build_stats_tab()
 
         bar = ttk.Frame(outer, padding=(0, 10, 0, 0))
         bar.pack(fill="x")
-        ttk.Button(bar, text="Restaurar valores por defecto",
+        ttk.Button(bar, text=_("Restaurar valores por defecto"),
                    command=self.restore_defaults).pack(side="left")
         self._status = tk.StringVar(win)
         ttk.Label(bar, textvariable=self._status, foreground=MUTED_FG).pack(side="left", padx=10)
-        ttk.Button(bar, text="Guardar", default="active",
+        ttk.Button(bar, text=_("Guardar"), default="active",
                    command=self.save_and_apply).pack(side="right")
-        ttk.Button(bar, text="Aplicar", command=self.apply_without_closing).pack(side="right",
+        ttk.Button(bar, text=_("Aplicar"), command=self.apply_without_closing).pack(side="right",
                                                                                 padx=6)
-        ttk.Button(bar, text="Cancelar", command=self.close).pack(side="right")
+        ttk.Button(bar, text=_("Cancelar"), command=self.close).pack(side="right")
 
         for var in self._vars.values():
             var.trace_add("write", self._on_change)
 
     def _build_apps_tab(self) -> None:
-        tab = self._tab("Aplicaciones")
+        tab = self._tab(_("Aplicaciones"))
         row = self._next_row(tab)
-        ttk.Label(tab, text=LABELS["video_apps"]).grid(row=row, column=0, sticky="nw", pady=4)
+        ttk.Label(tab, text=_(LABELS["video_apps"])).grid(row=row, column=0, sticky="nw", pady=4)
         box = ttk.Frame(tab)
         box.grid(row=row, column=1, sticky="w", pady=4)
         self._apps = tk.Listbox(box, height=6, width=28, activestyle="none", exportselection=False)
@@ -470,32 +494,32 @@ class ConfigGUI:
         entry.bind("<Return>", add)
         buttons = ttk.Frame(box)
         buttons.grid(row=1, column=1, sticky="w", pady=(6, 0), padx=(6, 0))
-        ttk.Button(buttons, text="Añadir", command=add).pack(side="left")
-        ttk.Button(buttons, text="Quitar", command=remove).pack(side="left", padx=(6, 0))
+        ttk.Button(buttons, text=_("Añadir"), command=add).pack(side="left")
+        ttk.Button(buttons, text=_("Quitar"), command=remove).pack(side="left", padx=(6, 0))
         self._error(tab, "video_apps", row)
         self._tab_of["video_apps"] = self._notebook.index("end") - 1
-        self._note(tab, "Se busca el texto dentro del identificador de cada app, en minúsculas. "
-                        "Firefox usa un identificador raro: cópialo del log.")
+        self._note(tab, _("Se busca el texto dentro del identificador de cada app, en minúsculas. "
+                        "Firefox usa un identificador raro: cópialo del log."))
         self._field(tab, "spotify_app", ttk.Entry(tab, width=20,
                                                   textvariable=self._vars["spotify_app"]))
 
     def _build_stats_tab(self) -> None:
-        tab = self._tab("Estadísticas")
+        tab = self._tab(_("Estadísticas"))
         self._check(tab, "statistics_enabled")
         self._spin(tab, "retention_days", 1, 3650, 1)
         self._check(tab, "auto_cleanup")
         actions = ttk.Frame(tab)
         actions.grid(row=self._next_row(tab), column=0, columnspan=3, sticky="w", pady=(10, 0))
-        for text, command in (("Ver resumen", self._stats_summary),
-                              ("Exportar CSV…", self._stats_export_csv),
-                              ("Generar dashboard…", self._stats_dashboard),
-                              ("Borrar eventos antiguos", self._stats_clear)):
+        for text, command in ((_("Ver resumen"), self._stats_summary),
+                              (_("Exportar CSV…"), self._stats_export_csv),
+                              (_("Generar dashboard…"), self._stats_dashboard),
+                              (_("Borrar eventos antiguos"), self._stats_clear)):
             button = ttk.Button(actions, text=text, command=command)
             button.pack(side="left", padx=(0, 6))
             if self._stats is None:
                 button.state(["disabled"])
-        self._note(tab, "Los datos se guardan solo en este equipo (events.json y stats.db). "
-                        "No se registra qué canción suena.")
+        self._note(tab, _("Los datos se guardan solo en este equipo (events.json y stats.db). "
+                        "No se registra qué canción suena."))
 
     # ---- piezas del formulario --------------------------------------------
     def _tab(self, title: str) -> ttk.Frame:
@@ -511,7 +535,7 @@ class ConfigGUI:
 
     def _field(self, frame: ttk.Frame, key: str, widget: ttk.Widget) -> None:
         row = self._next_row(frame)
-        ttk.Label(frame, text=LABELS[key]).grid(row=row, column=0, sticky="w", pady=4,
+        ttk.Label(frame, text=_(LABELS[key])).grid(row=row, column=0, sticky="w", pady=4,
                                                 padx=(0, 12))
         widget.grid(row=row, column=1, sticky="w", pady=4)
         self._widgets.setdefault(key, []).append(widget)
@@ -532,7 +556,7 @@ class ConfigGUI:
                                              textvariable=self._vars[key]))
 
     def _check(self, frame: ttk.Frame, key: str) -> None:
-        ttk.Checkbutton(frame, text=LABELS[key], variable=self._vars[key]).grid(
+        ttk.Checkbutton(frame, text=_(LABELS[key]), variable=self._vars[key]).grid(
             row=self._next_row(frame), column=0, columnspan=2, sticky="w", pady=4)
 
     def _note(self, frame: ttk.Frame, text: str) -> None:
@@ -604,17 +628,17 @@ class ConfigGUI:
     # ---- estadísticas -----------------------------------------------------
     def _stats_summary(self) -> None:
         summary = self._stats.get_summary(SUMMARY_DAYS)
-        messagebox.showinfo("Estadísticas", format_summary(summary, SUMMARY_DAYS),
+        messagebox.showinfo(_("Estadísticas"), format_summary(summary, SUMMARY_DAYS),
                             parent=self._win)
 
     def _stats_export_csv(self) -> None:
-        path = self._export("csv", "Exportar estadísticas", [("CSV", "*.csv")],
+        path = self._export("csv", _("Exportar estadísticas"), [("CSV", "*.csv")],
                             lambda p: self._stats.export_csv(p, SUMMARY_DAYS))
         if path is not None:
-            self._set_status(f"Exportado a {path.name}")
+            self._set_status(_("Exportado a {file}").format(file=path.name))
 
     def _stats_dashboard(self) -> None:
-        path = self._export("html", "Guardar dashboard", [("Página web", "*.html")],
+        path = self._export("html", _("Guardar dashboard"), [(_("Página web"), "*.html")],
                             lambda p: self._stats.generate_html_dashboard(p, SUMMARY_DAYS))
         if path is not None:
             webbrowser.open(path.resolve().as_uri())
@@ -625,7 +649,7 @@ class ConfigGUI:
         while True:
             chosen = filedialog.asksaveasfilename(
                 parent=self._win, title=title, defaultextension=f".{ext}",
-                filetypes=[*types, ("Todos los archivos", "*.*")],
+                filetypes=[*types, (_("Todos los archivos"), "*.*")],
                 initialfile=f"estadisticas_{date.today():%Y%m%d}.{ext}")
             if not chosen:
                 return None
@@ -636,8 +660,8 @@ class ConfigGUI:
             except OSError as exc:
                 log.error("No se pudo exportar a %s: %s", path, exc)
                 if not messagebox.askretrycancel(
-                        "No se pudo exportar",
-                        f"{describe_write_error(exc, path)}\n\n¿Elegir otra ubicación?",
+                        _("No se pudo exportar"),
+                        describe_write_error(exc, path) + _("\n\n¿Elegir otra ubicación?"),
                         parent=self._win):
                     return None
 
@@ -647,13 +671,15 @@ class ConfigGUI:
         except ValueError:
             days = self._saved.statistics.retention_days
         days = max(days, 1)
-        if not messagebox.askyesno("Borrar eventos antiguos",
-                                   f"¿Borrar los eventos de hace más de {days} días?",
+        if not messagebox.askyesno(_("Borrar eventos antiguos"),
+                                   _("¿Borrar los eventos de hace más de {days} días?")
+                                   .format(days=days),
                                    parent=self._win):
             return
         removed = self._stats.clear_old_events(days)
         self._stats.aggregate()
-        messagebox.showinfo("Borrar eventos antiguos", f"Eventos borrados: {removed}",
+        messagebox.showinfo(_("Borrar eventos antiguos"),
+                            _("Eventos borrados: {count}").format(count=removed),
                             parent=self._win)
 
 

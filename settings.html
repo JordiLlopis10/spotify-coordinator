@@ -137,6 +137,9 @@
   .row .help { display: block; margin-top: 2px; color: var(--text-3); font-size: 13px; }
   .row .error { grid-column: 1 / -1; margin-top: -2px; color: var(--danger); font-size: 13px; }
   .row .error:empty { display: none; }
+  .card.off > .row, .card.off > h2 { opacity: .5; }  /* su interruptor general está apagado */
+  .requires { margin: 12px 20px 0; padding: 10px 12px; border-radius: 10px; font-size: 13px;
+              color: var(--text-2); background: var(--surface-2); border: 1px solid var(--border); }
 
   :focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 
@@ -243,6 +246,31 @@
   .btn.danger { color: var(--danger); }
   .btn:disabled { opacity: .45; cursor: not-allowed; filter: none; }
 
+  /* v2.0: asignaturas, objetivos, logros */
+  .subjects { display: grid; gap: 10px; }
+  .subject { padding: 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); }
+  .subject-head { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .subject-head .input { flex: 1; background: var(--surface); }
+  .subject .chips { background: var(--surface); }
+  .add-btn { justify-self: start; margin-top: 10px; }
+  .goal-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .goal-row select { min-width: 220px; }
+  .goal-row .input[type="number"] { width: 96px; text-align: right; }
+  .muted { color: var(--text-3); }
+  .badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; padding: 12px 20px 20px; }
+  .badge { padding: 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); }
+  .badge .ic { font-size: 22px; line-height: 1; }
+  .badge b { display: block; margin-top: 6px; font-size: 13px; }
+  .badge small { display: block; color: var(--text-3); font-size: 12px; margin-top: 2px; }
+  .badge.locked { opacity: .5; filter: grayscale(1); }
+  .badge.unlocked { border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+  .note { padding: 14px 20px; color: var(--text-2); }
+  .note p { margin: 0 0 8px; }
+  .status-line { display: flex; align-items: center; gap: 10px; padding: 16px 20px 0; }
+  .pill-ok, .pill-no { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; }
+  .pill-ok { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--text-1); }
+  .pill-no { background: var(--surface-3); color: var(--text-2); }
+
   /* barra inferior */
   .bar {
     position: fixed; left: 0; right: 0; bottom: 0; height: 68px; display: flex; align-items: center; gap: 8px;
@@ -261,6 +289,20 @@
   .dialog h3 { margin: 0 0 6px; font-size: 17px; }
   .dialog p { margin: 0 0 18px; color: var(--text-2); }
   .dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; }
+  .dialog.picker { width: min(560px, calc(100% - 32px)); }
+  .picker .search { width: 100%; margin-bottom: 10px; }
+  .picker-list { max-height: min(340px, 50vh); overflow-y: auto; border: 1px solid var(--border); border-radius: 12px; margin-bottom: 16px; }
+  .prog { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px 12px; cursor: pointer; }
+  .prog + .prog { border-top: 1px solid var(--border); }
+  .prog:hover { background: var(--surface-2); }
+  .prog img, .prog .ph { width: 28px; height: 28px; border-radius: 6px; }
+  .prog .ph { display: grid; place-items: center; background: var(--surface-3); color: var(--text-2); font-weight: 600; }
+  .prog b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .prog small { display: block; color: var(--text-3); font-size: 12px; }
+  .prog small .open { color: var(--accent); font-weight: 600; }
+  .picker-empty { padding: 28px 16px; text-align: center; color: var(--text-3); }
+  .picker .buttons .ghost { margin-right: auto; }
+  .chip img { width: 18px; height: 18px; border-radius: 4px; margin-left: -6px; }
   .toast {
     position: fixed; right: 20px; bottom: 84px; z-index: 30; max-width: 380px; padding: 12px 16px; border-radius: 12px;
     background: var(--surface); border: 1px solid var(--border-strong); box-shadow: 0 16px 40px -16px rgba(0,0,0,.6);
@@ -275,31 +317,37 @@
 <body>
 <div class="backdrop" aria-hidden="true"></div>
 <header class="titlebar pywebview-drag-region">
-  <span class="t pywebview-drag-region">Configuración · Spotify Coordinator</span>
-  <button type="button" id="minimize" title="Minimizar" aria-label="Minimizar"><svg viewBox="0 0 12 12"><path d="M1 6h10" stroke="currentColor" stroke-width="1.2"/></svg></button>
-  <button type="button" class="close" id="close" title="Cerrar" aria-label="Cerrar"><svg viewBox="0 0 12 12"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9" stroke="currentColor" stroke-width="1.2"/></svg></button>
+  <span class="t pywebview-drag-region" data-i18n="Configuración · Spotify Coordinator">Configuración · Spotify Coordinator</span>
+  <button type="button" id="minimize" title="Minimizar" aria-label="Minimizar" data-i18n-title="Minimizar" data-i18n-aria-label="Minimizar"><svg viewBox="0 0 12 12"><path d="M1 6h10" stroke="currentColor" stroke-width="1.2"/></svg></button>
+  <button type="button" class="close" id="close" title="Cerrar" aria-label="Cerrar" data-i18n-title="Cerrar" data-i18n-aria-label="Cerrar"><svg viewBox="0 0 12 12"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9" stroke="currentColor" stroke-width="1.2"/></svg></button>
 </header>
 <div class="app">
   <aside class="side">
     <div class="brand">
       <div class="logo" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z"/></svg></div>
-      <div><b>Configuración</b><small>Spotify Coordinator</small></div>
+      <div><b data-i18n="Configuración">Configuración</b><small>Spotify Coordinator</small></div>
     </div>
-    <nav id="nav" aria-label="Secciones"></nav>
-    <div class="side-foot">Los cambios se aplican al momento, sin reiniciar la app.</div>
+    <nav id="nav" aria-label="Secciones" data-i18n-aria-label="Secciones"></nav>
   </aside>
   <main class="content" id="content" tabindex="-1"></main>
 </div>
 <footer class="bar">
-  <span class="status" id="status" role="status">Cargando…</span>
-  <button class="btn ghost" id="defaults" type="button">Restaurar valores por defecto</button>
-  <button class="btn" id="cancel" type="button">Cancelar</button>
-  <button class="btn" id="apply" type="button">Aplicar</button>
-  <button class="btn primary" id="save" type="button">Guardar</button>
+  <span class="status" id="status" role="status" data-i18n="Cargando…">Cargando…</span>
+  <button class="btn ghost" id="defaults" type="button" data-i18n="Restaurar valores por defecto">Restaurar valores por defecto</button>
+  <button class="btn" id="cancel" type="button" data-i18n="Cancelar">Cancelar</button>
+  <button class="btn" id="apply" type="button" data-i18n="Aplicar">Aplicar</button>
+  <button class="btn primary" id="save" type="button" data-i18n="Guardar">Guardar</button>
 </footer>
 <div class="modal" id="modal" hidden><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
   <h3 id="modal-title"></h3><p id="modal-text"></p>
   <div class="buttons"><button class="btn" id="modal-no" type="button"></button><button class="btn primary" id="modal-yes" type="button"></button></div>
+</div></div>
+<div class="modal" id="picker" hidden><div class="dialog picker" role="dialog" aria-modal="true" aria-labelledby="picker-title">
+  <h3 id="picker-title" data-i18n="Elegir programas">Elegir programas</h3>
+  <p data-i18n="Marca los que no se podrán abrir durante las sesiones de estudio. Los que tienes abiertos salen primero.">Marca los que no se podrán abrir durante las sesiones de estudio. Los que tienes abiertos salen primero.</p>
+  <input class="input search" id="picker-search" type="search" placeholder="Buscar…" aria-label="Buscar programa" data-i18n-placeholder="Buscar…" data-i18n-aria-label="Buscar programa" autocomplete="off">
+  <div class="picker-list" id="picker-list" role="list"></div>
+  <div class="buttons"><button class="btn ghost" id="picker-file" type="button" data-i18n="Buscar un .exe…">Buscar un .exe…</button><button class="btn primary" id="picker-done" type="button" data-i18n="Hecho">Hecho</button></div>
 </div></div>
 <div class="toast" id="toast" role="status"></div>
 
@@ -312,62 +360,151 @@ const ICONS = {
   apps: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
   stats: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   advanced: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+  study: '<path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z"/>',
+  blocking: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/>',
+  wellness: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/>',
+  goals: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>',
+  privacy: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
 };
+// ---- idioma -------------------------------------------------------------------------------------
+// Como en Python (i18n.py): el texto en español es la clave; `vals` rellena los {huecos}.
+function _(text, vals) {
+  const strings = (S.init && S.init.i18n && S.init.i18n.strings) || {};
+  let out = strings[text] || text;
+  if (vals) out = out.replace(/\{(\w+)\}/g, (m, k) => (k in vals ? String(vals[k]) : m));
+  return out;
+}
+const N_ = text => text;  // marca un texto que se traduce al mostrarlo
+function translateStatic() {  // lo fijo del HTML: data-i18n (texto) y data-i18n-<atributo>
+  document.documentElement.lang = (S.init && S.init.i18n && S.init.i18n.lang) || "es";
+  for (const el of document.querySelectorAll("[data-i18n]")) el.textContent = _(el.dataset.i18n);
+  for (const el of document.querySelectorAll("*")) {
+    for (const attr of el.getAttributeNames()) {
+      if (attr.startsWith("data-i18n-")) el.setAttribute(attr.slice(10), _(el.getAttribute(attr)));
+    }
+  }
+}
+const locale = () => (S.init && S.init.i18n && S.init.i18n.locale) || "es-ES";
+
 const SECTIONS = [
-  { id: "general", title: "General", desc: "El botón y cómo se presenta la app.", groups: [
-    { title: "Botón", rows: [
-      { key: "button_text", type: "text", help: "Una sola línea." },
-      { key: "button_position", type: "corner", help: "Esquina de la pantalla donde aparece." },
+  { id: "general", title: N_("General"), desc: N_("El botón y cómo se presenta la app."), groups: [
+    { title: N_("Botón"), rows: [
+      { key: "button_text", type: "text", help: N_("Una sola línea.") },
+      { key: "button_position", type: "corner", help: N_("Esquina de la pantalla donde aparece.") },
     ]},
-    { title: "Aspecto y avisos", rows: [
-      { key: "theme", type: "segmented", help: "Para esta ventana, los diálogos y el dashboard." },
-      { key: "system_tray", type: "switch", help: "Icono de estado con el menú de No molestar." },
-      { key: "show_notifications", type: "switch", help: "Avisos de Windows al cambiar de estado." },
-    ]},
-  ]},
-  { id: "timing", title: "Tiempos", desc: "Cuándo aparece y desaparece el botón.", groups: [
-    { rows: [
-      { key: "wait_seconds", type: "number", unit: "s", step: "0.5", help: "Cuánto tiene que estar el vídeo en pausa antes de ofrecer el botón." },
-      { key: "debounce_seconds", type: "number", unit: "s", step: "0.5", help: "Pausas o saltos más cortos que esto se ignoran." },
-      { key: "button_timeout_seconds", type: "number", unit: "s", step: "5", help: "El botón se cierra solo si no lo tocas (pasar el ratón por encima lo reinicia)." },
-      { key: "poll_seconds", type: "number", unit: "s", step: "0.25", help: "Comprobación de respaldo; normalmente avisa Windows al momento." },
+    { title: N_("Aspecto y avisos"), rows: [
+      { key: "theme", type: "segmented", help: N_("Para esta ventana, los diálogos y el dashboard.") },
+      { key: "language", type: "segmented", help: N_("Bandeja, avisos, ventanas y dashboard.") },
+      { key: "system_tray", type: "switch", help: N_("Icono de estado con el menú de No molestar.") },
+      { key: "show_notifications", type: "switch", help: N_("Avisos de Windows al cambiar de estado.") },
     ]},
   ]},
-  { id: "animation", title: "Animación", desc: "Cómo entra y sale el botón de la pantalla.", groups: [
+  { id: "study", title: N_("Estudio"), desc: N_("Sesiones de estudio: detecta tus clases y lleva la cuenta."), groups: [
     { rows: [
-      { key: "animation_enabled", type: "switch", help: "Si lo apagas, aparece y desaparece de golpe." },
+      { key: "study_enabled", type: "switch", help: N_("Al detectar una clase te pregunta la asignatura y empieza a contar.") },
+    ]},
+    { title: N_("Asignaturas y temas"), custom: "subjects", keys: ["subjects"] },
+    { title: N_("Detección"), rows: [
+      { key: "auto_start", type: "switch", help: N_("Si lo apagas, las sesiones se empiezan desde la bandeja.") },
+      { key: "custom_platforms", type: "chips", stack: true, lower: false, placeholder: N_("Añadir palabra…"),
+        help: N_("Palabras del título de la pestaña de tu campus, si no se detecta solo. The Big School, Moodle, Canvas, Udemy, Coursera… ya se reconocen.") },
+      { key: "prompt_timeout_seconds", type: "number", unit: "s", step: "5", help: N_("Sin respuesta, la sesión se guarda como «Sin categoría».") },
+      { key: "auto_end_minutes", type: "number", unit: "min", step: "1", help: N_("Sin clase durante este tiempo, la sesión termina sola.") },
+    ]},
+    { title: N_("Probar la detección"), custom: "detect" },
+  ]},
+  { id: "blocking", title: N_("Bloqueo"), desc: N_("Lo que no se puede abrir mientras estudias."), groups: [
+    { rows: [
+      { key: "blocking_enabled", type: "switch", help: N_("Solo durante las sesiones de estudio.") },
+    ]},
+    { title: N_("Programas"), requires: "blocking_enabled", rows: [
+      { key: "blocked_apps", type: "chips", stack: true, pick: true, placeholder: N_("discord.exe…"),
+        help: N_("Se cierran si los abres durante una sesión. Los del sistema nunca se tocan.") },
+      { key: "check_seconds", type: "number", unit: "s", step: "1", help: N_("Cada cuánto se comprueba.") },
+    ]},
+    { title: N_("Webs"), requires: "blocking_enabled", rows: [
+      { key: "block_websites", type: "switch", help: N_("Necesita el permiso de abajo (Windows lo pide una sola vez).") },
+      { key: "blocked_websites", type: "chips", stack: true, placeholder: N_("reddit.com…"),
+        help: N_("Dominios; bloquea también www., m. y mobile. Una pestaña que ya estaba abierta puede seguir cargando un par de minutos (el navegador reutiliza la conexión): ciérrala y vuelve a abrirla.") },
+    ]},
+    { title: N_("Permiso para bloquear webs"), custom: "permission" },
+  ]},
+  { id: "wellness", title: N_("Bienestar"), desc: N_("Recordatorios de descanso durante las sesiones."), groups: [
+    { rows: [
+      { key: "wellness_enabled", type: "switch", help: N_("Nunca salen con No molestar activo.") },
+    ]},
+    { title: N_("Vista (regla 20-20-20)"), requires: "wellness_enabled", rows: [
+      { key: "eye_enabled", type: "switch" },
+      { key: "eye_minutes", type: "slider", unit: "min", limits: "eye_minutes", step: "5" },
+      { key: "eye_snooze_minutes", type: "number", unit: "min", step: "1" },
+    ]},
+    { title: N_("Postura"), requires: "wellness_enabled", rows: [
+      { key: "posture_enabled", type: "switch" },
+      { key: "posture_minutes", type: "slider", unit: "min", limits: "posture_minutes", step: "5" },
+      { key: "posture_snooze_minutes", type: "number", unit: "min", step: "1" },
+    ]},
+    { title: N_("Agua"), requires: "wellness_enabled", rows: [
+      { key: "hydration_enabled", type: "switch" },
+      { key: "hydration_minutes", type: "slider", unit: "min", limits: "hydration_minutes", step: "5" },
+      { key: "hydration_snooze_minutes", type: "number", unit: "min", step: "1" },
+    ]},
+  ]},
+  { id: "goals", title: N_("Objetivos"), desc: N_("Objetivos, rachas y logros."), groups: [
+    { rows: [
+      { key: "daily_goal_minutes", type: "number", unit: "min", step: "15", help: N_("0 = sin objetivo diario.") },
+      { key: "streak_minimum_minutes", type: "number", unit: "min", step: "5", help: N_("Lo mínimo que hay que estudiar para que un día cuente en la racha.") },
+    ]},
+    { title: N_("Objetivos semanales por asignatura"), custom: "weekly", keys: ["weekly_goals"] },
+    { title: N_("Tus logros"), custom: "achievements" },
+  ]},
+  { id: "timing", title: N_("Tiempos"), desc: N_("Cuándo aparece y desaparece el botón."), groups: [
+    { rows: [
+      { key: "wait_seconds", type: "number", unit: "s", step: "0.5", help: N_("Cuánto tiene que estar el vídeo en pausa antes de ofrecer el botón.") },
+      { key: "debounce_seconds", type: "number", unit: "s", step: "0.5", help: N_("Pausas o saltos más cortos que esto se ignoran.") },
+      { key: "button_timeout_seconds", type: "number", unit: "s", step: "5", help: N_("El botón se cierra solo si no lo tocas (pasar el ratón por encima lo reinicia).") },
+      { key: "poll_seconds", type: "number", unit: "s", step: "0.25", help: N_("Comprobación de respaldo; normalmente avisa Windows al momento.") },
+    ]},
+  ]},
+  { id: "animation", title: N_("Animación"), desc: N_("Cómo entra y sale el botón de la pantalla."), groups: [
+    { rows: [
+      { key: "animation_enabled", type: "switch", help: N_("Si lo apagas, aparece y desaparece de golpe.") },
       { key: "animation_type", type: "segmented" },
-      { key: "animation_duration_ms", type: "slider", unit: "ms", help: "Entre 100 y 2000 ms." },
+      { key: "animation_duration_ms", type: "slider", unit: "ms", help: N_("Entre 100 y 2000 ms.") },
     ]},
-    { title: "Vista previa", custom: "preview" },
+    { title: N_("Vista previa"), custom: "preview" },
   ]},
-  { id: "apps", title: "Aplicaciones", desc: "Qué cuenta como vídeo y cuál es la música.", groups: [
+  { id: "apps", title: N_("Aplicaciones"), desc: N_("Qué cuenta como vídeo y cuál es la música."), groups: [
     { rows: [
-      { key: "video_apps", type: "chips", stack: true, help: "El nombre de la app (chrome, msedge, firefox, vlc) o su identificador tal como aparece en el log. Escribe y pulsa Intro." },
-      { key: "spotify_app", type: "text", help: "Normalmente «spotify»." },
+      { key: "video_apps", type: "chips", stack: true, help: N_("El nombre de la app (chrome, msedge, firefox, vlc) o su identificador tal como aparece en el log. Escribe y pulsa Intro.") },
+      { key: "spotify_app", type: "text", help: N_("Normalmente «spotify».") },
     ]},
   ]},
-  { id: "stats", title: "Estadísticas", desc: "Todo se guarda solo en este PC.", groups: [
+  { id: "stats", title: N_("Estadísticas"), desc: N_("Todo se guarda solo en este PC."), groups: [
     { rows: [
-      { key: "statistics_enabled", type: "switch", help: "Si lo apagas, lo ya guardado se conserva." },
-      { key: "retention_days", type: "number", unit: "días", step: "1", help: "Los eventos más antiguos se pueden borrar." },
-      { key: "auto_cleanup", type: "switch", help: "Borrar solos los eventos más antiguos que eso." },
+      { key: "statistics_enabled", type: "switch", help: N_("Si lo apagas, lo ya guardado se conserva.") },
+      { key: "retention_days", type: "number", unit: N_("días"), step: "1", help: N_("Los eventos más antiguos se pueden borrar.") },
+      { key: "auto_cleanup", type: "switch", help: N_("Borrar solos los eventos más antiguos que eso.") },
     ]},
-    { title: "Últimos 30 días", custom: "summary" },
+    { title: N_("Últimos 30 días"), custom: "summary" },
   ]},
-  { id: "advanced", title: "Avanzado", desc: "Atajos de teclado y diagnóstico.", groups: [
-    { title: "Atajos de teclado", rows: [
-      { key: "hotkey_config", type: "hotkey", help: "Abre esta ventana desde cualquier sitio." },
-      { key: "hotkey_dnd", type: "hotkey", clearable: true, help: "Sin atajo por defecto." },
-      { key: "hotkey_dnd_mode", type: "select", help: "Cuánto dura si lo activas con el atajo." },
+  { id: "advanced", title: N_("Avanzado"), desc: N_("Atajos de teclado y diagnóstico."), groups: [
+    { title: N_("Atajos de teclado"), rows: [
+      { key: "hotkey_config", type: "hotkey", help: N_("Abre esta ventana desde cualquier sitio.") },
+      { key: "hotkey_dnd", type: "hotkey", clearable: true, help: N_("Sin atajo por defecto.") },
+      { key: "hotkey_dnd_mode", type: "select", help: N_("Cuánto dura si lo activas con el atajo.") },
     ]},
-    { title: "Diagnóstico", rows: [
-      { key: "log_level", type: "segmented", help: "Cuánto se escribe en spotify_coordinator.log." },
+    { title: N_("Diagnóstico"), rows: [
+      { key: "log_level", type: "segmented", help: N_("Cuánto se escribe en spotify_coordinator.log.") },
     ]},
+  ]},
+  { id: "privacy", title: N_("Privacidad"), desc: N_("Qué se guarda, dónde, y cómo llevártelo o borrarlo."), groups: [
+    { title: N_("Qué se guarda"), custom: "privacy-note" },
+    { title: N_("Tus datos"), custom: "privacy-actions" },
   ]},
 ];
 
-const S = { init: null, form: null, saved: null, errors: {}, section: "general", capturing: null };
+const S = { init: null, form: null, saved: null, errors: {}, section: "general", capturing: null,
+            programs: null, programsLoading: null };
 const api = () => window.pywebview.api;
 const $ = id => document.getElementById(id);
 function h(tag, attrs, text) {
@@ -381,13 +518,25 @@ function icon(name) {
   wrap.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + "</svg>";
   return wrap.firstChild;
 }
-const LABELS = { hotkey_config: "Abrir esta ventana", hotkey_dnd: "Activar o desactivar No molestar",
-                 hotkey_dnd_mode: "Duración de No molestar con el atajo" };
-const label = key => LABELS[key] || (S.init.labels[key] || key).replace(/\s*\((s|ms|días)\)$/, "");
-const nf = new Intl.NumberFormat("es-ES");
-const nf1 = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const LABELS = { hotkey_config: N_("Abrir esta ventana"), hotkey_dnd: N_("Activar o desactivar No molestar"),
+                 hotkey_dnd_mode: N_("Duración de No molestar con el atajo"),
+                 study_enabled: N_("Asistente de estudio"), auto_start: N_("Empezar al detectar una clase"),
+                 custom_platforms: N_("Palabras clave de tu campus"), prompt_timeout_seconds: N_("Tiempo para elegir asignatura"),
+                 auto_end_minutes: N_("Terminar sola tras"), blocking_enabled: N_("Bloquear distracciones"),
+                 blocked_apps: N_("Programas bloqueados"), check_seconds: N_("Comprobar cada"),
+                 block_websites: N_("Bloquear webs"), blocked_websites: N_("Webs bloqueadas"),
+                 wellness_enabled: N_("Recordatorios de descanso"),
+                 eye_enabled: N_("Recordarlo"), eye_minutes: N_("Cada"), eye_snooze_minutes: N_("Posponer"),
+                 posture_enabled: N_("Recordarlo"), posture_minutes: N_("Cada"), posture_snooze_minutes: N_("Posponer"),
+                 hydration_enabled: N_("Recordarlo"), hydration_minutes: N_("Cada"), hydration_snooze_minutes: N_("Posponer"),
+                 daily_goal_minutes: N_("Objetivo diario"), streak_minimum_minutes: N_("Mínimo para la racha") };
+const label = key => LABELS[key] ? _(LABELS[key]) : (S.init.labels[key] || key).replace(/\s*\((s|ms|días|days)\)$/, "");
+const nf = () => new Intl.NumberFormat(locale());
+const nf1 = () => new Intl.NumberFormat(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const plural = (n, one, many) => _(n === 1 ? one : many, { n: nf().format(n) });
 const dirty = () => JSON.stringify(S.form) !== JSON.stringify(S.saved);
-const sectionOf = key => SECTIONS.find(sec => sec.groups.some(g => (g.rows || []).some(r => r.key === key)));
+const sectionOf = key => SECTIONS.find(sec => sec.groups.some(g =>
+  (g.rows || []).some(r => r.key === key) || (g.keys || []).includes(key)));
 
 // ---- aviso y diálogo ----------------------------------------------------------------------
 let toastTimer = 0;
@@ -413,8 +562,25 @@ function confirmBox(title, text, yes, no) {
 }
 
 // ---- controles ----------------------------------------------------------------------------
+// Encender algo de una sección con su interruptor general apagado lo enciende también: si no,
+// parece activado pero no hace nada (p. ej. una web en la lista con «Bloquear distracciones» off).
+const MASTER_OF = { block_websites: ["blocking_enabled"],
+                    blocked_websites: ["blocking_enabled", "block_websites"],
+                    blocked_apps: ["blocking_enabled"], eye_enabled: ["wellness_enabled"],
+                    posture_enabled: ["wellness_enabled"], hydration_enabled: ["wellness_enabled"] };
+const MASTERS = new Set(Object.values(MASTER_OF).flat());
+
 function set(key, value, rerender) {
+  const before = S.form[key];
   S.form[key] = value;
+  const turnedOn = value === true || (Array.isArray(value) && value.length > (before || []).length);
+  const off = turnedOn ? (MASTER_OF[key] || []).filter(m => !S.form[m]) : [];
+  if (off.length) {
+    for (const m of off) S.form[m] = true;
+    rerender = true;
+    toast(_("He activado {names}: sin eso no funcionaría.",
+            { names: off.map(m => "«" + label(m) + "»").join(_(" y ")) }));
+  }
   if (key === "theme") document.documentElement.dataset.theme = value;  // se ve al momento
   scheduleValidate();
   updateStatus();
@@ -436,14 +602,14 @@ function control(row) {
       const input = h("input", { class: "input", type: "number", id: "f-" + key, step: row.step || "any", min: "0" });
       input.value = value;
       input.addEventListener("input", () => set(key, input.value));
-      wrap.append(input, document.createTextNode(row.unit));
+      wrap.append(input, document.createTextNode(_(row.unit)));
       return wrap;
     }
     case "switch": {
       const wrap = h("span", { class: "switch" });
       const input = h("input", { type: "checkbox", role: "switch", id: "f-" + key });
       input.checked = !!value;
-      input.addEventListener("change", () => set(key, input.checked, key === "animation_enabled"));
+      input.addEventListener("change", () => set(key, input.checked, key === "animation_enabled" || MASTERS.has(key)));
       wrap.append(input, h("span"));
       return wrap;
     }
@@ -474,55 +640,36 @@ function control(row) {
     }
     case "slider": {
       const wrap = h("div", { class: "slider" });
-      const [lo, hi] = S.init.limits.duration_ms;
-      const range = h("input", { type: "range", min: String(lo), max: String(hi), step: "50", "aria-label": label(key) });
+      const [lo, hi] = S.init.limits[row.limits || "duration_ms"];
+      const step = row.step || "50";
+      const range = h("input", { type: "range", min: String(lo), max: String(hi), step, "aria-label": label(key) });
       const box = h("span", { class: "unit" });
-      const input = h("input", { class: "input", type: "number", id: "f-" + key, min: String(lo), max: String(hi), step: "50" });
+      const input = h("input", { class: "input", type: "number", id: "f-" + key, min: String(lo), max: String(hi), step });
       range.value = input.value = value;
       range.addEventListener("input", () => { input.value = range.value; set(key, range.value); });
       input.addEventListener("input", () => { range.value = input.value; set(key, input.value); });
-      box.append(input, document.createTextNode(row.unit));
+      box.append(input, document.createTextNode(_(row.unit)));
       wrap.append(range, box);
       return wrap;
     }
     case "chips": {
-      const box = h("div", { class: "chips", id: "f-" + key });
-      const draw = () => {
-        box.replaceChildren();
-        S.form[key].forEach((app, i) => {
-          const chip = h("span", { class: "chip" });
-          chip.append(document.createTextNode(app));
-          const x = h("button", { type: "button", "aria-label": "Quitar " + app, title: "Quitar" }, "×");
-          x.addEventListener("click", () => { const list = S.form[key].slice(); list.splice(i, 1); set(key, list); draw(); });
-          chip.append(x);
-          box.append(chip);
-        });
-        const input = h("input", { type: "text", placeholder: "Añadir app…", "aria-label": "Añadir app de vídeo" });
-        input.addEventListener("keydown", e => {
-          if ((e.key === "Enter" || e.key === ",") && input.value.trim()) {
-            e.preventDefault();
-            const name = input.value.trim().toLowerCase();
-            if (!S.form[key].includes(name)) set(key, [...S.form[key], name]);
-            draw();
-            box.querySelector("input").focus();
-          } else if (e.key === "Backspace" && !input.value && S.form[key].length) {
-            set(key, S.form[key].slice(0, -1));
-            draw();
-            box.querySelector("input").focus();
-          }
-        });
-        box.append(input);
-      };
-      draw();
-      box.addEventListener("click", e => { if (e.target === box) box.querySelector("input").focus(); });
-      return box;
+      const box = chipList(() => S.form[key], list => set(key, list),
+                           { lower: row.lower !== false, placeholder: _(row.placeholder || N_("Añadir app…")), id: "f-" + key,
+                             icon: row.pick ? programIcon : null });
+      if (!row.pick) return box;
+      const wrap = h("div");
+      const pick = h("button", { class: "btn add-btn", type: "button" }, _("Elegir programa…"));
+      pick.addEventListener("click", () => openPicker(key));
+      wrap.append(box, pick);
+      if (!S.programsLoading) loadPrograms().then(() => { const b = $("f-" + key); if (b) b.redraw(); });
+      return wrap;
     }
     case "hotkey": {
       const wrap = h("span", { class: "hotkey" });
       const cap = h("button", { type: "button", class: "keycap", id: "f-" + key });
       const paint = () => {
         const text = S.init.hotkeys[key] || "";
-        cap.textContent = S.capturing === key ? "Pulsa la combinación…" : (text || "Sin atajo");
+        cap.textContent = S.capturing === key ? _("Pulsa la combinación…") : (text || _("Sin atajo"));
         cap.classList.toggle("empty", !text && S.capturing !== key);
         cap.classList.toggle("capturing", S.capturing === key);
       };
@@ -530,7 +677,7 @@ function control(row) {
       paint();
       wrap.append(cap);
       if (row.clearable) {
-        const clear = h("button", { type: "button", class: "icon-btn", title: "Quitar el atajo", "aria-label": "Quitar el atajo" }, "×");
+        const clear = h("button", { type: "button", class: "icon-btn", title: _("Quitar el atajo"), "aria-label": _("Quitar el atajo") }, "×");
         clear.addEventListener("click", () => { S.init.hotkeys[key] = ""; S.capturing = null; set(key, "", true); });
         wrap.append(clear);
       }
@@ -538,6 +685,292 @@ function control(row) {
     }
   }
   return h("span");
+}
+
+function chipList(get, change, opts) {
+  const box = h("div", { class: "chips", ...(opts.id ? { id: opts.id } : {}) });
+  const draw = () => {
+    box.replaceChildren();
+    get().forEach((value, i) => {
+      const chip = h("span", { class: "chip" });
+      const src = opts.icon && opts.icon(value);
+      if (src) chip.append(h("img", { src, alt: "" }));
+      chip.append(document.createTextNode(value));
+      const x = h("button", { type: "button", "aria-label": _("Quitar {name}", { name: value }), title: _("Quitar") }, "×");
+      x.addEventListener("click", () => { const list = get().slice(); list.splice(i, 1); change(list); draw(); });
+      chip.append(x);
+      box.append(chip);
+    });
+    const input = h("input", { type: "text", placeholder: opts.placeholder, "aria-label": opts.placeholder });
+    input.addEventListener("keydown", e => {
+      if ((e.key === "Enter" || e.key === ",") && input.value.trim()) {
+        e.preventDefault();
+        const value = opts.lower ? input.value.trim().toLowerCase() : input.value.trim();
+        if (!get().includes(value)) change([...get(), value]);
+        draw();
+        box.querySelector("input").focus();
+      } else if (e.key === "Backspace" && !input.value && get().length) {
+        change(get().slice(0, -1));
+        draw();
+        box.querySelector("input").focus();
+      }
+    });
+    box.append(input);
+  };
+  draw();
+  box.redraw = draw;
+  box.addEventListener("click", e => { if (e.target === box) box.querySelector("input").focus(); });
+  return box;
+}
+
+// ---- elegir programas de una lista (Bloqueo) ------------------------------------------------------
+function loadPrograms() {  // una vez por ventana: la primera tarda unos segundos
+  if (!S.programsLoading) S.programsLoading = api().list_programs()
+    .then(r => (S.programs = (r && r.programs) || []))
+    .catch(() => (S.programs = []));
+  return S.programsLoading;
+}
+function programIcon(name) {
+  const p = (S.programs || []).find(p => p.name === name);
+  return p ? p.icon : "";
+}
+
+async function openPicker(key) {
+  const list = $("picker-list"), search = $("picker-search");
+  const toggle = (name, on) => {
+    const now = S.form[key].filter(n => n !== name);
+    set(key, on ? [...now, name] : now);
+    const box = $("f-" + key);
+    if (box) box.redraw();
+  };
+  const paint = () => {
+    const q = search.value.trim().toLowerCase();
+    const chosen = new Set(S.form[key]);
+    const items = S.programs.filter(p => !q || p.title.toLowerCase().includes(q) || p.name.includes(q));
+    list.replaceChildren();
+    if (!items.length) {
+      list.append(h("div", { class: "picker-empty" }, S.programs.length
+        ? _("Ningún programa coincide. Puedes escribir su nombre (p. ej. juego.exe) o usar «Buscar un .exe…».")
+        : _("No se pudo leer la lista de programas. Usa «Buscar un .exe…».")));
+      return;
+    }
+    for (const p of items) {
+      const row = h("label", { class: "prog", role: "listitem" });
+      row.append(p.icon ? h("img", { src: p.icon, alt: "" }) : h("span", { class: "ph" }, p.title.slice(0, 1).toUpperCase()));
+      const text = h("span");
+      const sub = h("small");
+      if (p.running) sub.append(h("span", { class: "open" }, _("Abierto ahora")), document.createTextNode(" · "));
+      sub.append(document.createTextNode(p.name));
+      text.append(h("b", {}, p.title), sub);
+      const sw = h("span", { class: "switch" });
+      const input = h("input", { type: "checkbox", role: "switch", "aria-label": _("Bloquear {name}", { name: p.title }) });
+      input.checked = chosen.has(p.name);
+      input.addEventListener("change", () => toggle(p.name, input.checked));
+      sw.append(input, h("span"));
+      row.append(text, sw);
+      list.append(row);
+    }
+  };
+  $("picker").hidden = false;
+  search.value = "";
+  search.oninput = paint;
+  $("picker-done").onclick = closePicker;
+  $("picker-file").onclick = async () => {
+    closePicker();
+    const r = await api().pick_exe();
+    if (r.cancelled) return;
+    if (!r.ok) { toast(r.message); return; }
+    if (!S.form[key].includes(r.name)) toggle(r.name, true);
+  };
+  if (S.programs === null) list.replaceChildren(h("div", { class: "picker-empty" }, _("Buscando los programas del PC…")));
+  search.focus();
+  await loadPrograms();
+  if (!$("picker").hidden) paint();
+}
+function closePicker() { $("picker").hidden = true; }
+
+// ---- tarjetas de la v2.0 -------------------------------------------------------------------------
+function errorRow(key, ...children) {
+  const row = h("div", { class: "row stack" + (S.errors[key] ? " invalid" : ""), "data-key": key });
+  row.append(...children, h("div", { class: "error" }, S.errors[key] || ""));
+  return row;
+}
+
+function subjectsCard() {
+  const list = h("div", { class: "subjects" });
+  const update = (subjects, redraw) => { set("subjects", subjects); if (redraw) draw(); };
+  const draw = () => {
+    list.replaceChildren();
+    if (!S.form.subjects.length) list.append(h("p", { class: "muted" }, _("Aún no hay asignaturas: añade la primera.")));
+    S.form.subjects.forEach((subject, i) => {
+      const item = h("div", { class: "subject" });
+      const head = h("div", { class: "subject-head" });
+      const name = h("input", { class: "input", type: "text", placeholder: _("Nombre de la asignatura"), "aria-label": _("Asignatura") });
+      name.value = subject.name;
+      name.addEventListener("input", () => {
+        const all = S.form.subjects.slice();
+        all[i] = { ...all[i], name: name.value };
+        update(all, false);
+      });
+      const del = h("button", { class: "icon-btn", type: "button", title: _("Quitar asignatura"), "aria-label": _("Quitar asignatura") }, "×");
+      del.addEventListener("click", () => { const all = S.form.subjects.slice(); all.splice(i, 1); update(all, true); });
+      head.append(name, del);
+      const topics = chipList(() => S.form.subjects[i].topics, list => {
+        const all = S.form.subjects.slice();
+        all[i] = { ...all[i], topics: list };
+        update(all, false);
+      }, { lower: false, placeholder: _("Añadir tema…") });
+      item.append(head, topics);
+      list.append(item);
+    });
+  };
+  draw();
+  const add = h("button", { class: "btn add-btn", type: "button" }, _("+ Añadir asignatura"));
+  add.addEventListener("click", () => {
+    update([...S.form.subjects, { name: "", topics: [] }], true);
+    const inputs = list.querySelectorAll(".subject-head input");
+    if (inputs.length) inputs[inputs.length - 1].focus();
+  });
+  return errorRow("subjects", list, add);
+}
+
+function weeklyCard() {
+  const box = h("div");
+  const names = () => S.form.subjects.map(s => s.name).filter(Boolean);
+  const update = (goals, redraw) => { set("weekly_goals", goals); if (redraw) draw(); };
+  const draw = () => {
+    box.replaceChildren();
+    S.form.weekly_goals.forEach((goal, i) => {
+      const row = h("div", { class: "goal-row" });
+      const select = h("select", { class: "input", "aria-label": _("Asignatura") });
+      for (const name of new Set([...names(), goal.subject].filter(Boolean))) {
+        const opt = h("option", { value: name }, name);
+        opt.selected = name === goal.subject;
+        select.append(opt);
+      }
+      select.addEventListener("change", () => { const all = S.form.weekly_goals.slice(); all[i] = { ...all[i], subject: select.value }; update(all, false); });
+      const minutes = h("input", { class: "input", type: "number", min: "1", step: "30", "aria-label": _("Minutos a la semana") });
+      minutes.value = goal.minutes;
+      minutes.addEventListener("input", () => { const all = S.form.weekly_goals.slice(); all[i] = { ...all[i], minutes: minutes.value }; update(all, false); });
+      const del = h("button", { class: "icon-btn", type: "button", title: _("Quitar objetivo"), "aria-label": _("Quitar objetivo") }, "×");
+      del.addEventListener("click", () => { const all = S.form.weekly_goals.slice(); all.splice(i, 1); update(all, true); });
+      row.append(select, minutes, h("span", { class: "muted" }, _("min a la semana")), del);
+      box.append(row);
+    });
+    if (!S.form.weekly_goals.length) box.append(h("p", { class: "muted" }, _("Sin objetivos semanales.")));
+  };
+  draw();
+  const add = h("button", { class: "btn add-btn", type: "button" }, _("+ Añadir objetivo"));
+  add.addEventListener("click", () => {
+    if (!names().length) { toast(_("Añade primero una asignatura en Estudio")); return; }
+    update([...S.form.weekly_goals, { subject: names()[0], minutes: "300" }], true);
+  });
+  return errorRow("weekly_goals", box, add);
+}
+
+function detectCard() {
+  const wrap = h("div", { class: "actions" });
+  const result = h("span", { class: "muted" }, _("Abre tu clase en el navegador y pruébalo."));
+  const btn = h("button", { class: "btn", type: "button" }, _("Detectar ahora"));
+  btn.addEventListener("click", async () => {
+    result.textContent = _("Mirando…");
+    const r = await api().detect_now(S.form.custom_platforms);
+    result.textContent = r.platform ? _("Ahora se detecta: {platform}", { platform: _(r.platform) })
+      : _("Ahora no se detecta ninguna clase. Si tu campus está abierto, añade una palabra de su pestaña.");
+  });
+  wrap.append(btn, result);
+  return wrap;
+}
+
+function permissionCard() {
+  const frag = [];
+  const line = h("div", { class: "status-line" });
+  const pill = h("span", { class: "pill-no" }, _("Comprobando…"));
+  line.append(pill);
+  const note = h("div", { class: "note" });
+  note.append(h("p", {}, _("El fichero que permite bloquear webs (hosts) solo lo puede cambiar un administrador. Al activarlo, Windows te pide permiso una vez y se instala una tarea que solo puede escribir la lista de webs bloqueadas.")));
+  const actions = h("div", { class: "actions" });
+  const btn = h("button", { class: "btn", type: "button" }, "…");
+  let installed = false;
+  const paint = () => {
+    pill.className = installed ? "pill-ok" : "pill-no";
+    pill.textContent = installed ? _("Permiso activado") : _("Sin activar");
+    btn.textContent = installed ? _("Quitar el permiso") : _("Activar el permiso");
+  };
+  api().task_status().then(r => { installed = r.installed; paint(); });
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    btn.textContent = _("Esperando a Windows…");
+    const r = await api().change_task(!installed);
+    installed = r.installed;
+    btn.disabled = false;
+    paint();
+    toast(r.ok ? (installed ? _("Permiso activado: ya se pueden bloquear webs") : _("Permiso quitado")) : (r.message || _("No se cambió")));
+  });
+  actions.append(btn);
+  frag.push(line, note, actions);
+  return frag;
+}
+
+function achievementsCard() {
+  const stats = h("div", { class: "stats" });
+  const grid = h("div", { class: "badges" });
+  api().achievements().then(r => {
+    const items = [[_("Racha actual"), plural(r.streak, "{n} día", "{n} días")],
+                   [_("Racha más larga"), plural(r.longest, "{n} día", "{n} días")],
+                   [_("Horas estudiadas"), nf1().format(r.hours) + " h"]];
+    stats.replaceChildren(...items.map(([name, value]) => {
+      const s = h("div", { class: "stat" });
+      s.append(h("span", {}, name), h("b", {}, value));
+      return s;
+    }));
+    const done = r.items.filter(a => a.unlocked_at).length;
+    grid.replaceChildren(...r.items.sort((a, b) => (b.unlocked_at || 0) - (a.unlocked_at || 0) || 0).map(a => {
+      const badge = h("div", { class: "badge " + (a.unlocked_at ? "unlocked" : "locked"), title: a.description });
+      badge.append(h("span", { class: "ic" }, a.icon), h("b", {}, a.title),
+                   h("small", {}, a.unlocked_at ? new Date(a.unlocked_at * 1000).toLocaleDateString(locale()) : a.description));
+      return badge;
+    }));
+    grid.setAttribute("aria-label", _("{done} de {total} logros conseguidos", { done, total: r.items.length }));
+  });
+  return [stats, grid];
+}
+
+function privacyNote() {
+  const note = h("div", { class: "note" });
+  for (const text of [
+    _("Todo se guarda solo en este PC, en la carpeta de la app. La app no se conecta a internet."),
+    _("De cada sesión se guarda la asignatura, el tema, la plataforma (p. ej. «moodle»), cuándo empezó y terminó, la puntuación de enfoque, cuántas distracciones se evitaron y los descansos."),
+    _("De las distracciones solo se guarda el nombre del programa (discord.exe) o el dominio (reddit.com). Nunca se guardan direcciones completas, títulos de pestañas o de vídeos, ni la canción que suena."),
+  ]) note.append(h("p", {}, text));
+  return note;
+}
+
+function privacyActions() {
+  const actions = h("div", { class: "actions" });
+  const add = (text, cls, fn) => {
+    const b = h("button", { class: "btn" + (cls ? " " + cls : ""), type: "button" }, text);
+    b.addEventListener("click", fn);
+    actions.append(b);
+  };
+  add(_("Exportar sesiones (CSV)…"), "", async () => { const r = await api().export_study_csv(); if (!r.cancelled) toast(r.ok ? _("Exportado a {file}", { file: r.name }) : r.message); });
+  add(_("Exportar perfil…"), "", async () => { const r = await api().export_profile(); if (!r.cancelled) toast(r.ok ? _("Perfil guardado en {file}", { file: r.name }) : r.message); });
+  add(_("Importar perfil…"), "", async () => {
+    const r = await api().import_profile();
+    if (r.cancelled) return;
+    if (!r.ok) { toast(r.message); return; }
+    S.form = r.form;
+    for (const key of ["hotkey_config", "hotkey_dnd"]) S.init.hotkeys[key] = (await api().describe_hotkey(S.form[key])).text;
+    document.documentElement.dataset.theme = S.form.theme;
+    renderSection(); scheduleValidate(); updateStatus();
+    toast(_("Perfil «{name}» cargado: revísalo y pulsa Guardar", { name: r.name }));
+  });
+  add(_("Borrar datos de estudio…"), "ghost danger", async () => {
+    if (!await confirmBox(_("¿Borrar los datos de estudio?"), _("Se borran las sesiones, distracciones, descansos, logros y objetivos. Lo de Spotify se queda. No se puede deshacer."), _("Borrar"), _("Cancelar"))) return;
+    const r = await api().delete_study_data();
+    toast(r.ok ? _("Datos de estudio borrados ({count} eventos)", { count: nf().format(r.removed) }) : r.message);
+  });
+  return actions;
 }
 
 // ---- captura de atajos ------------------------------------------------------------------------
@@ -558,7 +991,7 @@ document.addEventListener("keydown", async e => {
   if (!name) return;  // solo modificadores por ahora: esperar a la tecla
   const mods = [e.ctrlKey && "ctrl", e.altKey && "alt", e.shiftKey && "shift", e.metaKey && "win"].filter(Boolean);
   const key = S.capturing;
-  if (!mods.length) { toast("Añade Ctrl, Alt o Mayús a la tecla"); return; }
+  if (!mods.length) { toast(_("Añade Ctrl, Alt o Mayús a la tecla")); return; }
   const result = await api().describe_hotkey(mods.concat(name).join("+"));
   S.capturing = null;
   if (result.ok) { S.init.hotkeys[key] = result.text; set(key, result.value); }
@@ -572,9 +1005,9 @@ function renderNav() {
   for (const sec of SECTIONS) {
     const b = h("button", { type: "button" });
     if (sec.id === S.section) b.setAttribute("aria-current", "page");
-    b.append(icon(sec.id), h("span", {}, sec.title));
+    b.append(icon(sec.id), h("span", {}, _(sec.title)));
     const bad = Object.keys(S.errors).some(k => sectionOf(k) === sec);
-    if (bad) b.append(h("i", { class: "dot", title: "Hay un error en esta sección" }));
+    if (bad) b.append(h("i", { class: "dot", title: _("Hay un error en esta sección") }));
     b.addEventListener("click", () => { S.section = sec.id; S.capturing = null; renderNav(); renderSection(true); });
     nav.append(b);
   }
@@ -583,18 +1016,28 @@ function renderNav() {
 function renderSection(scrollTop) {
   const sec = SECTIONS.find(s => s.id === S.section);
   const box = h("section", { class: "section" });
-  box.append(h("h1", {}, sec.title), h("p", {}, sec.desc));
+  box.append(h("h1", {}, _(sec.title)), h("p", {}, _(sec.desc)));
   for (const group of sec.groups) {
-    const card = h("div", { class: "card" });
-    if (group.title) card.append(h("h2", {}, group.title));
+    const off = group.requires && !S.form[group.requires];
+    const card = h("div", { class: "card" + (off ? " off" : "") });
+    if (group.title) card.append(h("h2", {}, _(group.title)));
+    if (off) card.append(h("p", { class: "requires" },
+      _("Apagado: enciende «{name}» arriba para que funcione.", { name: label(group.requires) })));
     if (group.custom === "preview") card.append(previewCard());
     else if (group.custom === "summary") card.append(...summaryCard());
+    else if (group.custom === "subjects") card.append(subjectsCard());
+    else if (group.custom === "weekly") card.append(weeklyCard());
+    else if (group.custom === "detect") card.append(detectCard());
+    else if (group.custom === "permission") card.append(...permissionCard());
+    else if (group.custom === "achievements") card.append(...achievementsCard());
+    else if (group.custom === "privacy-note") card.append(privacyNote());
+    else if (group.custom === "privacy-actions") card.append(privacyActions());
     for (const row of group.rows || []) {
       const el = h("div", { class: "row" + (row.stack ? " stack" : "") + (S.errors[row.key] ? " invalid" : ""), "data-key": row.key });
       const text = h("div");
       const lab = h("label", { for: "f-" + row.key }, label(row.key));
       text.append(lab);
-      if (row.help) text.append(h("span", { class: "help" }, row.help));
+      if (row.help) text.append(h("span", { class: "help" }, _(row.help)));
       el.append(text, control(row), h("div", { class: "error" }, S.errors[row.key] || ""));
       card.append(el);
     }
@@ -614,8 +1057,8 @@ function previewCard() {
   pill.innerHTML = '<span class="play"><svg viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z"/></svg></span><span class="txt"></span><span class="sep"></span><span class="x">✕</span>';
   screen.append(pill);
   const bar = h("div", { class: "preview-bar" });
-  bar.append(h("span", {}, "Así entra y sale el botón con estos ajustes."));
-  const play = h("button", { class: "btn", type: "button" }, "Ver animación");
+  bar.append(h("span", {}, _("Así entra y sale el botón con estos ajustes.")));
+  const play = h("button", { class: "btn", type: "button" }, _("Ver animación"));
   play.addEventListener("click", playPreview);
   bar.append(play);
   wrap.append(screen, bar);
@@ -625,7 +1068,7 @@ function previewCard() {
 function placePill() {
   const pill = $("pill");
   if (!pill) return;
-  pill.querySelector(".txt").textContent = (S.form.button_text || "").replace(/^▶\s*/, "") || "Reanudar Spotify";
+  pill.querySelector(".txt").textContent = (S.form.button_text || "").replace(/^▶\s*/, "") || _("Reanudar Spotify");
   const pos = S.form.button_position;
   pill.style.top = pos.startsWith("top") ? "14px" : "";
   pill.style.bottom = pos.startsWith("bottom") ? "32px" : "";
@@ -659,23 +1102,23 @@ function playPreview() {
 
 function summaryCard() {
   const stats = h("div", { class: "stats", id: "summary" });
-  for (const name of ["Botones", "Aceptación", "Decisión media"]) {
+  for (const name of [_("Botones"), _("Aceptación"), _("Decisión media")]) {
     const s = h("div", { class: "stat" });
     s.append(h("span", {}, name), h("b", {}, "…"));
     stats.append(s);
   }
   const actions = h("div", { class: "actions" });
-  const open = h("button", { class: "btn primary", type: "button" }, "Abrir dashboard");
-  open.addEventListener("click", async () => { const r = await api().open_dashboard(); toast(r.ok ? "Dashboard abierto en el navegador" : r.message); });
-  const csv = h("button", { class: "btn", type: "button" }, "Exportar CSV…");
-  csv.addEventListener("click", async () => { const r = await api().export_csv(); if (!r.cancelled) toast(r.ok ? "Exportado a " + r.name : r.message); });
-  const clear = h("button", { class: "btn ghost danger", type: "button" }, "Borrar eventos antiguos…");
+  const open = h("button", { class: "btn primary", type: "button" }, _("Abrir dashboard"));
+  open.addEventListener("click", async () => { const r = await api().open_dashboard(); toast(r.ok ? _("Dashboard abierto en el navegador") : r.message); });
+  const csv = h("button", { class: "btn", type: "button" }, _("Exportar CSV…"));
+  csv.addEventListener("click", async () => { const r = await api().export_csv(); if (!r.cancelled) toast(r.ok ? _("Exportado a {file}", { file: r.name }) : r.message); });
+  const clear = h("button", { class: "btn ghost danger", type: "button" }, _("Borrar eventos antiguos…"));
   clear.addEventListener("click", async () => {
     const days = S.form.retention_days;
-    if (!(Number(days) >= 1)) { toast("Escribe primero cuántos días conservar"); return; }
-    if (!await confirmBox("¿Borrar eventos antiguos?", "Se borrarán los eventos de hace más de " + days + " días. No se puede deshacer.", "Borrar", "Cancelar")) return;
+    if (!(Number(days) >= 1)) { toast(_("Escribe primero cuántos días conservar")); return; }
+    if (!await confirmBox(_("¿Borrar eventos antiguos?"), _("Se borrarán los eventos de hace más de {days} días. No se puede deshacer.", { days }), _("Borrar"), _("Cancelar"))) return;
     const r = await api().clear_old_events(days);
-    toast(r.ok ? (r.removed ? "Borrados " + nf.format(r.removed) + " eventos" : "No había eventos tan antiguos") : r.message);
+    toast(r.ok ? (r.removed ? _("Borrados {count} eventos", { count: nf().format(r.removed) }) : _("No había eventos tan antiguos")) : r.message);
     loadSummary();
   });
   actions.append(open, csv, clear);
@@ -688,8 +1131,8 @@ async function loadSummary() {
   if (!box) return;
   const values = !r.ok ? ["—", "—", "—"] : (() => {
     const s = r.summary, decided = s.total_accepts + s.total_dismissals + s.total_timeouts;
-    return [nf.format(s.total_button_shows), decided ? Math.round(s.accept_rate * 100) + " %" : "—",
-            s.total_accepts + s.total_dismissals ? nf1.format(s.avg_decision_time_seconds) + " s" : "—"];
+    return [nf().format(s.total_button_shows), decided ? Math.round(s.accept_rate * 100) + " %" : "—",
+            s.total_accepts + s.total_dismissals ? nf1().format(s.avg_decision_time_seconds) + " s" : "—"];
   })();
   [...box.querySelectorAll("b")].forEach((b, i) => { b.textContent = values[i]; });
 }
@@ -716,13 +1159,14 @@ async function validate() {
 function updateStatus() {
   const st = $("status"), n = Object.keys(S.errors).length;
   st.className = "status";
-  if (n) { st.classList.add("bad"); st.textContent = n === 1 ? "Hay un campo por corregir" : "Hay " + n + " campos por corregir"; }
-  else if (dirty()) { st.classList.add("dirty"); st.textContent = "Cambios sin guardar"; }
-  else { st.classList.add("saved"); st.textContent = "Todo guardado"; }
+  if (n) { st.classList.add("bad"); st.textContent = plural(n, "Hay {n} campo por corregir", "Hay {n} campos por corregir"); }
+  else if (dirty()) { st.classList.add("dirty"); st.textContent = _("Cambios sin guardar"); }
+  else { st.classList.add("saved"); st.textContent = _("Todo guardado"); }
   $("save").disabled = $("apply").disabled = n > 0;
 }
 async function save(close) {
   clearTimeout(validateTimer);
+  const language = S.saved.language;
   const r = await api().save(S.form);
   if (!r.ok) {
     if (r.errors && Object.keys(r.errors).length) {
@@ -732,7 +1176,7 @@ async function save(close) {
       renderNav(); renderSection(true); updateStatus();
       const field = document.getElementById("f-" + first);
       if (field) field.focus();
-    } else toast(r.message || "No se pudo guardar");
+    } else toast(r.message || _("No se pudo guardar"));
     return false;
   }
   S.form = r.form;
@@ -740,11 +1184,14 @@ async function save(close) {
   S.errors = {};
   updateStatus();
   if (close) api().close();
-  else toast("Cambios aplicados");
+  else {
+    if (r.form.language !== language) await start();  // todo en el idioma nuevo
+    toast(_("Cambios aplicados"));
+  }
   return true;
 }
 async function cancel() {
-  if (dirty() && !await confirmBox("¿Descartar los cambios?", "Hay cambios sin guardar en la configuración.", "Descartar", "Seguir editando")) return;
+  if (dirty() && !await confirmBox(_("¿Descartar los cambios?"), _("Hay cambios sin guardar en la configuración."), _("Descartar"), _("Seguir editando"))) return;
   api().close();
 }
 
@@ -758,17 +1205,19 @@ $("defaults").addEventListener("click", () => {
   S.init.hotkeys = { ...S.init.default_hotkeys };
   document.documentElement.dataset.theme = S.form.theme;
   renderSection(); scheduleValidate(); updateStatus();
-  toast("Valores por defecto cargados: pulsa Guardar para aplicarlos");
+  toast(_("Valores por defecto cargados: pulsa Guardar para aplicarlos"));
 });
 document.addEventListener("keydown", e => {
   if (S.capturing) return;
   if (!$("modal").hidden && e.key === "Escape") { $("modal-no").click(); return; }
+  if (!$("picker").hidden) { if (e.key === "Escape") closePicker(); return; }
   if (e.key === "Escape" && $("modal").hidden) cancel();
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (!$("save").disabled) save(true); }
 });
 
 async function start() {
   S.init = await api().load();
+  translateStatic();
   S.init.default_hotkeys = { ...S.init.default_hotkeys };
   S.form = JSON.parse(JSON.stringify(S.init.form));
   S.saved = JSON.parse(JSON.stringify(S.init.form));

@@ -9,8 +9,8 @@ __pycache__/
 
 # estado y datos de ejecución
 dnd_state.json
-events.json
-stats.db
+/events.json
+/stats.db
 stats.db.corrupt
 *.tmp
 estadisticas.html
@@ -19,3 +19,9 @@ settings_window.log
 .coverage
 htmlcov/
 tests/visual/failed/
+study_state.json
+study_state.json.corrupt
+blocking_request.json
+blocking_result.json
+app.ico
+app.png

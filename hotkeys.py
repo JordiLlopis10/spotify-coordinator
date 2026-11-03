@@ -11,6 +11,8 @@ import threading
 from ctypes import wintypes
 from typing import Callable
 
+from i18n import N_, _
+
 log = logging.getLogger("hotkeys")
 
 MODIFIERS = {"ctrl": 0x0002, "alt": 0x0001, "shift": 0x0004, "win": 0x0008}  # orden canónico
@@ -42,7 +44,7 @@ def normalize_hotkey(text: str) -> str:
         return ""
     parts = [p.strip() for p in text.split("+")]
     if any(not p for p in parts):
-        raise ValueError(f"Atajo mal escrito: {text!r}")
+        raise ValueError(_("Atajo mal escrito: {text}").format(text=repr(text)))
     mods: set[str] = set()
     keys: list[str] = []
     for part in parts:
@@ -52,9 +54,10 @@ def normalize_hotkey(text: str) -> str:
         else:
             keys.append(_KEY_ALIASES.get(part, part))
     if len(keys) != 1 or keys[0] not in KEYS:
-        raise ValueError(f"Atajo con una tecla no válida: {text!r}")
+        raise ValueError(_("Atajo con una tecla no válida: {text}").format(text=repr(text)))
     if not mods:
-        raise ValueError(f"El atajo necesita Ctrl, Alt, Shift o Win: {text!r}")
+        raise ValueError(_("El atajo necesita Ctrl, Alt, Shift o Win: {text}")
+                         .format(text=repr(text)))
     return "+".join([m for m in MODIFIERS if m in mods] + keys)
 
 
@@ -62,7 +65,7 @@ def parse_hotkey(text: str) -> tuple[int, int]:
     """Atajo -> (modificadores, código de tecla virtual) para RegisterHotKey."""
     canonical = normalize_hotkey(text)
     if not canonical:
-        raise ValueError("Atajo vacío")
+        raise ValueError(_("Atajo vacío"))
     *mods, key = canonical.split("+")
     flags = 0
     for mod in mods:
@@ -72,10 +75,11 @@ def parse_hotkey(text: str) -> tuple[int, int]:
 
 def format_hotkey(text: str) -> str:
     """"ctrl+alt+s" -> "Ctrl+Alt+S" (para menús y mensajes)."""
-    names = {"ctrl": "Ctrl", "alt": "Alt", "shift": "Shift", "win": "Win", "space": "Espacio",
-             "pageup": "RePág", "pagedown": "AvPág", "delete": "Supr", "insert": "Insert",
-             "home": "Inicio", "end": "Fin", "pause": "Pausa"}
-    return "+".join(names.get(p, p.upper()) for p in normalize_hotkey(text).split("+"))
+    names = {"ctrl": "Ctrl", "alt": "Alt", "shift": "Shift", "win": "Win", "space": N_("Espacio"),
+             "pageup": N_("RePág"), "pagedown": N_("AvPág"), "delete": N_("Supr"),
+             "insert": "Insert", "home": N_("Inicio"), "end": N_("Fin"), "pause": N_("Pausa")}
+    return "+".join(_(names[p]) if p in names else p.upper()
+                    for p in normalize_hotkey(text).split("+"))
 
 
 class HotkeyManager:

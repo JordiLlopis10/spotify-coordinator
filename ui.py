@@ -18,6 +18,7 @@ from typing import Any, Callable
 from PIL import Image, ImageDraw, ImageTk
 
 from animation_manager import AnimationManager, corner_position, slide_offset
+from app_identity import app_icon
 from config import AnimationSettings
 from dnd_state import DoNotDisturbMode
 
@@ -167,6 +168,10 @@ class ButtonUI:
             pass
         root = tk.Tk()
         root.withdraw()
+        try:  # el icono de la app (no el de Python) en las ventanas Tk que se abran
+            root.iconbitmap(default=str(app_icon()))
+        except (tk.TclError, OSError):
+            pass
         # Por defecto Tk escribe los errores de callbacks en stderr, que con pythonw no existe.
         root.report_callback_exception = lambda kind, value, tb: log.error(
             "Error en la interfaz", exc_info=(kind, value, tb))

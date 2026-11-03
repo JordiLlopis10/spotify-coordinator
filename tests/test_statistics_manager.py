@@ -488,6 +488,38 @@ def test_dashboard_is_only_regenerated_when_data_changes(tmp_path, monkeypatch):
     clock.t += 86400
     assert stats.generate_html_dashboard(out, days=7)    # otro día: cambia la ventana
 
+def test_dashboard_study_tab_data(tmp_path):
+    import dataclasses
+
+    from config import Config, GoalsSettings
+
+    stats, clock = make(tmp_path)
+    scenario(stats, clock)
+    out = tmp_path / "dashboard.html"
+    stats.generate_html_dashboard(out)
+    assert dashboard_data(out.read_text(encoding="utf-8"))["study"] is None  # v1: sin pestaña
+    cfg = dataclasses.replace(Config(), goals=GoalsSettings(45, (("IA", 100),), 20))
+    assert stats.generate_html_dashboard(out, study=cfg)  # con estudio: se regenera
+    study = dashboard_data(out.read_text(encoding="utf-8"))["study"]
+    assert sorted(study["ranges"], key=int) == ["7", "30", "90"]
+    assert study["ranges"]["30"]["summary"]["sessions"] == 0
+    assert study["subjects"] == {}
+    assert study["ranges"]["7"]["summary"]["daily_goal"] == 45
+    assert study["ranges"]["7"]["weekly"] == [["IA", 0, 100]]
+    assert len(study["achievements"]) == 27
+    assert not any(a["unlocked_at"] for a in study["achievements"])
+    log_at(stats, clock, T0 + 600, E.STUDY_ENDED, session_id="s", subject="IA", minutes=10,
+           started_at=T0, ended_at=T0 + 600, focus_score=90)
+    stats.generate_html_dashboard(out)  # estudio desactivado, pero con sesiones: se ven
+    study = dashboard_data(out.read_text(encoding="utf-8"))["study"]
+    assert study["ranges"]["7"]["summary"]["sessions"] == 1
+    assert study["ranges"]["7"]["summary"]["daily_goal"] == 0
+    assert list(study["subjects"]) == ["IA"]  # filtro por asignatura
+    assert study["subjects"]["IA"]["7"]["summary"]["minutes"] == 10
+    first = next(a for a in study["achievements"] if a["id"] == "first_session")
+    assert first["unlocked_at"] == T0 + 600
+
+
 def test_format_summary(tmp_path):
     from statistics_manager import format_summary
 
@@ -515,3 +547,41 @@ def test_track_dnd_logs_mode(tmp_path):
     assert [(e["event_type"], e["metadata"]) for e in file_events(tmp_path)] == [
         ("dnd_enabled", {"mode": "timed_30"}), ("dnd_disabled", {"mode": "timed_30"})]
     assert stats.get_summary().dnd_usage_count == 1
+
+
+def test_90_day_study_dashboard_is_fast(tmp_path):
+    """18.5: el dashboard de 90 días ≤ 2 s, con mucho más uso del normal (≈17 000 eventos)."""
+    import dataclasses
+    import time
+
+    from config import Config, GoalsSettings, StudySettings
+
+    lines = []
+    for day in range(90):
+        base = T0 - day * 86400
+        for i in range(40):
+            t = base - i * 900
+            lines += [(t, E.VIDEO_STARTED, {"video_app": "chrome"}),
+                      (t + 600, E.VIDEO_PAUSED, {"video_app": "chrome"}),
+                      (t + 601, E.BUTTON_SHOWN, {"video_app": "chrome"}),
+                      (t + 604, E.BUTTON_ACCEPTED, {"decision_time": 3.0})]
+        for s in range(4):
+            start, sid = base - 8 * 3600 + s * 3600, f"{day}-{s}"  # de 1:00 a 5:00
+            lines += [(start + 300 * k, kind, {"session_id": sid, "kind": "eye", "outcome": "done",
+                                               "target": "reddit.com"})
+                      for k in range(3) for kind in (E.DISTRACTION_BLOCKED, E.BREAK_ANSWERED)]
+            lines.append((start + 3600, E.STUDY_ENDED, {
+                "session_id": sid, "subject": ["IA", "Python", "Mates"][s % 3], "minutes": 60,
+                "started_at": start, "ended_at": start + 3600, "focus_score": 85}))
+    lines.sort(key=lambda line: line[0])
+    (tmp_path / "events.json").write_text("".join(
+        json.dumps({"timestamp": t, "event_type": k.value, "metadata": m}) + "\n"
+        for t, k, m in lines), encoding="utf-8")
+    stats, _ = make(tmp_path)
+    cfg = dataclasses.replace(Config(), study=StudySettings(enabled=True),
+                              goals=GoalsSettings(60, (("IA", 300),), 30))
+    start = time.perf_counter()
+    stats.generate_html_dashboard(tmp_path / "dashboard.html", 90, study=cfg)
+    assert time.perf_counter() - start < 2.0
+    data = dashboard_data((tmp_path / "dashboard.html").read_text(encoding="utf-8"))
+    assert data["study"]["ranges"]["90"]["summary"]["sessions"] == 360

@@ -116,6 +116,14 @@
     box-shadow: 0 0 0 1px var(--border-strong) inset;
   }
   .range-label { color: var(--text-3); font-size: 13px; }
+  .pick {
+    font: inherit; font-size: 14px; color: var(--text-1); max-width: 100%;
+    padding: 9px 34px 9px 14px; border-radius: 12px; border: 1px solid var(--border);
+    background: var(--surface-glass) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a8f9c' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center;
+    appearance: none; cursor: pointer; backdrop-filter: blur(12px);
+  }
+  .pick:focus-visible { outline: 2px solid var(--dismissed); outline-offset: 2px; }
+  .pick option { background: var(--surface); color: var(--text-1); }
 
   :focus-visible { outline: 2px solid var(--dismissed); outline-offset: 2px; }
 
@@ -212,6 +220,33 @@
   .tooltip .t-row b { color: var(--text-1); font-weight: 600; font-variant-numeric: tabular-nums; min-width: 2ch; }
   .tooltip .t-row span { color: var(--text-2); }
 
+  /* ---- v2.0: pestaña Estudio ---- */
+  .goal-meter { height: 14px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+  .goal-meter span { display: block; height: 100%; background: var(--accepted); border-radius: 0 4px 4px 0; transform-origin: left; }
+  .goal-text { font-size: 20px; font-weight: 600; }
+  .goal-sub { color: var(--text-3); font-size: 13px; }
+  .streak-line { display: flex; gap: 20px; flex-wrap: wrap; color: var(--text-2); font-size: 14px; }
+  .streak-line b { color: var(--text-1); font-size: 20px; margin-right: 4px; }
+  .line { fill: none; stroke: var(--accepted); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .dot { fill: var(--accepted); stroke: var(--surface); stroke-width: 2; }
+  .crosshair { stroke: var(--axis); stroke-width: 1; }
+  .plot svg.cal { display: block; width: auto; max-width: 100%; height: auto; }
+  .cal rect.cell { rx: 3; }
+  .cal-legend { display: flex; align-items: center; gap: 4px; margin-top: 10px; color: var(--text-3); font-size: 12px; }
+  .cal-legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  .bar-row .sub { grid-column: 1 / -1; margin-top: -8px; color: var(--text-3); font-size: 12px; }
+  .badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .badge { padding: 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); }
+  .badge .ic { font-size: 22px; line-height: 1; }
+  .badge b { display: block; margin-top: 6px; font-size: 13px; }
+  .badge small { display: block; color: var(--text-3); font-size: 12px; margin-top: 2px; }
+  .badge.locked { opacity: .45; filter: grayscale(1); }
+  .badge.unlocked { border-color: color-mix(in srgb, var(--accepted) 50%, transparent); }
+  .mini-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .mini-tiles div { padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
+  .mini-tiles span { display: block; color: var(--text-3); font-size: 12px; }
+  .mini-tiles b { font-size: 20px; }
+
   footer { margin-top: 24px; color: var(--text-3); font-size: 12px; display: flex; align-items: center; gap: 8px; }
   footer svg { width: 14px; height: 14px; flex: none; }
 
@@ -256,10 +291,78 @@
   </header>
 
   <nav class="filters" aria-label="Periodo">
+    <div class="seg" id="views" role="group" aria-label="Vista" hidden></div>
     <div class="seg" id="ranges" role="group" aria-label="Periodo"></div>
+    <select class="pick" id="subject" aria-label="Asignatura" hidden></select>
     <span class="range-label" id="range-label"></span>
   </nav>
 
+  <div id="view-study" hidden>
+  <section class="card hero reveal" aria-labelledby="s-hero-label">
+    <div>
+      <span class="label" id="s-hero-label">Tiempo de estudio</span>
+      <span class="hero-value" id="s-hero-value">—</span>
+      <span class="hero-sub" id="s-hero-sub"></span>
+    </div>
+    <div class="meter-block">
+      <span class="label">Hoy</span>
+      <div class="goal-meter" id="s-goal-meter" role="img"><span></span></div>
+      <div><span class="goal-text" id="s-goal-text"></span> <span class="goal-sub" id="s-goal-sub"></span></div>
+      <div class="streak-line" id="s-streak"></div>
+    </div>
+  </section>
+  <section class="tiles" id="s-tiles" aria-label="Resumen de estudio"></section>
+  <div class="charts">
+    <section class="card chart wide reveal" id="s-daily">
+      <div class="chart-head">
+        <div><h2>Minutos por día</h2><p class="desc">Tiempo de estudio de cada día</p></div>
+        <div class="chart-tools"><button class="table-toggle" type="button" aria-pressed="false">Ver tabla</button></div>
+      </div>
+      <div class="plot"></div>
+      <div class="table-wrap" hidden></div>
+    </section>
+    <section class="card chart wide reveal" id="s-focus">
+      <div class="chart-head">
+        <div><h2>Enfoque por día</h2><p class="desc">Puntuación media de las sesiones (0-100)</p></div>
+      </div>
+      <div class="plot"></div>
+    </section>
+    <section class="card chart reveal" id="s-subjects">
+      <div class="chart-head"><div><h2>Por asignatura</h2><p class="desc">Tiempo en el periodo, con sus temas</p></div></div>
+      <div class="plot"></div>
+    </section>
+    <section class="card chart reveal" id="s-weekly">
+      <div class="chart-head"><div><h2>Objetivos de la semana</h2><p class="desc">De lunes a domingo</p></div></div>
+      <div class="plot"></div>
+    </section>
+    <section class="card chart wide reveal" id="s-calendar">
+      <div class="chart-head"><div><h2>Constancia</h2><p class="desc">Últimas 13 semanas: cada cuadrado es un día</p></div></div>
+      <div class="plot"></div>
+    </section>
+    <section class="card chart reveal" id="s-hours">
+      <div class="chart-head"><div><h2>Por hora del día</h2><p class="desc">Minutos estudiados en cada hora</p></div></div>
+      <div class="plot"></div>
+    </section>
+    <section class="card chart reveal" id="s-weekdays">
+      <div class="chart-head"><div><h2>Por día de la semana</h2><p class="desc">Dónde se concentra tu estudio</p></div></div>
+      <div class="plot"></div>
+    </section>
+    <section class="card chart reveal" id="s-distractions">
+      <div class="chart-head"><div><h2>Distracciones evitadas</h2><p class="desc">Programas y webs bloqueados durante las sesiones</p></div></div>
+      <div class="plot"></div>
+    </section>
+    <section class="card chart reveal" id="s-breaks">
+      <div class="chart-head"><div><h2>Descansos</h2><p class="desc">Recordatorios de vista, postura y agua</p></div></div>
+      <div class="plot"></div>
+    </section>
+    <section class="card chart wide reveal" id="s-achievements">
+      <div class="chart-head"><div><h2>Logros</h2><p class="desc" id="s-ach-desc"></p></div></div>
+      <div class="plot"></div>
+    </section>
+  </div>
+  </div>
+
+  <div id="view-spotify">
   <section class="card hero reveal" aria-labelledby="hero-label">
     <div>
       <span class="label" id="hero-label">Tasa de aceptación</span>
@@ -299,6 +402,7 @@
       <div class="plot"></div>
     </section>
   </div>
+  </div>
 
   <footer>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
@@ -312,15 +416,49 @@
 const DATA = /*__DATA__*/null;
 
 const SVG_NS = "http://www.w3.org/2000/svg";
+
+// ---- idioma: como i18n.py, el texto en español es la clave; `vals` rellena los {huecos} ----------
+const I18N = (DATA && DATA.i18n) || { lang: "es", locale: "es-ES", strings: {} };
+function _(text, vals) {
+  let out = I18N.strings[text] || text;
+  if (vals) out = out.replace(/\{(\w+)\}/g, (m, k) => (k in vals ? String(vals[k]) : m));
+  return out;
+}
+const LOCALE = I18N.locale;
+document.documentElement.lang = I18N.lang;
+function translateStatic() {  // lo fijo del HTML: textos y atributos que tengan traducción
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node.nodeValue.trim();
+    if (text && node.parentNode.nodeName !== "SCRIPT" && I18N.strings[text]) {
+      node.nodeValue = node.nodeValue.replace(text, I18N.strings[text]);
+    }
+  }
+  for (const el of document.querySelectorAll("[aria-label], [title]")) {
+    for (const attr of ["aria-label", "title"]) {
+      const v = el.getAttribute(attr);
+      if (v && I18N.strings[v]) el.setAttribute(attr, I18N.strings[v]);
+    }
+  }
+}
+
 const SERIES = [
-  { key: "accepts", label: "Aceptados", color: "var(--accepted)" },
-  { key: "dismissals", label: "Descartados", color: "var(--dismissed)" },
-  { key: "timeouts", label: "Sin respuesta", color: "var(--timeout)" },
+  { key: "accepts", label: _("Aceptados"), color: "var(--accepted)" },
+  { key: "dismissals", label: _("Descartados"), color: "var(--dismissed)" },
+  { key: "timeouts", label: _("Sin respuesta"), color: "var(--timeout)" },
 ];
-const nf = new Intl.NumberFormat("es-ES");
-const nf1 = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const dayShort = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short" });
-const dayLong = new Intl.DateTimeFormat("es-ES", { weekday: "long", day: "numeric", month: "long" });
+const nf = new Intl.NumberFormat(LOCALE);
+const nf1 = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const dayShort = new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short" });
+const dayLong = new Intl.DateTimeFormat(LOCALE, { weekday: "long", day: "numeric", month: "long" });
+const monthShort = new Intl.DateTimeFormat(LOCALE, { month: "short" });
+// lunes a domingo (5 de enero de 2026 fue lunes), con los nombres del idioma
+const WEEK = [5, 6, 7, 8, 9, 10, 11].map(d => new Date(2026, 0, d));
+const weekdayShort = WEEK.map(d => new Intl.DateTimeFormat(LOCALE, { weekday: "short" }).format(d));
+const weekdayLong = WEEK.map(d => new Intl.DateTimeFormat(LOCALE, { weekday: "long" }).format(d));
+const weekdayNarrow = WEEK.map(d => new Intl.DateTimeFormat(LOCALE, { weekday: "narrow" }).format(d));
+const capitalize = text => text.charAt(0).toUpperCase() + text.slice(1);
+const hourRange = i => _("De {from}:00 a {to}:00", { from: i, to: i + 1 });
 
 // ---- utilidades ----------------------------------------------------------------------------
 function store(key, value) {  // preferencias de quien mira; puede no haber almacenamiento
@@ -360,7 +498,7 @@ function roundTop(x, y, w, hgt, r) {  // columna con la punta redondeada y la ba
          "H" + (x + w - r) + "Q" + (x + w) + "," + y + " " + (x + w) + "," + (y + r) +
          "V" + (y + hgt) + "Z";
 }
-function plural(n, one, many) { return nf.format(n) + " " + (n === 1 ? one : many); }
+function plural(n, one, many) { return _(n === 1 ? one : many, { n: nf.format(n) }); }
 
 // ---- tooltip -------------------------------------------------------------------------------
 const tip = document.getElementById("tooltip");
@@ -496,7 +634,7 @@ function setupToggle(card, render) {
   btn.addEventListener("click", () => {
     const on = btn.getAttribute("aria-pressed") !== "true";
     btn.setAttribute("aria-pressed", String(on));
-    btn.textContent = on ? "Ver gráfico" : "Ver tabla";
+    btn.textContent = on ? _("Ver gráfico") : _("Ver tabla");
     card.querySelector(".plot").hidden = on;
     card.querySelector(".table-wrap").hidden = !on;
     render(false);
@@ -509,14 +647,16 @@ function renderHero(r) {
   const decided = sm.total_accepts + sm.total_dismissals + sm.total_timeouts;
   document.getElementById("hero-value").textContent = decided ? Math.round(sm.accept_rate * 100) + " %" : "—";
   document.getElementById("hero-sub").textContent = decided
-    ? nf.format(sm.total_accepts) + " de " + plural(decided, "botón terminó", "botones terminaron") + " con Spotify sonando"
-    : "Todavía no hay decisiones en este periodo";
+    ? plural(decided, "{accepts} de {n} botón terminó con Spotify sonando", "{accepts} de {n} botones terminaron con Spotify sonando")
+        .replace("{accepts}", nf.format(sm.total_accepts))
+    : _("Todavía no hay decisiones en este periodo");
   // botones que no llegaron a decidirse: el vídeo siguió, No molestar o la app se cerró
   const closed = Math.max(0, sm.total_button_shows - decided);
   const note = document.getElementById("meter-note");
   note.hidden = closed === 0;
-  note.textContent = "Además, " + plural(closed, "botón se cerró", "botones se cerraron") +
-    " solo" + (closed === 1 ? "" : "s") + " (el vídeo siguió, activaste No molestar o se cerró la app).";
+  note.textContent = plural(closed,
+    "Además, {n} botón se cerró solo (el vídeo siguió, activaste No molestar o se cerró la app).",
+    "Además, {n} botones se cerraron solos (el vídeo siguió, activaste No molestar o se cerró la app).");
   const meter = document.getElementById("meter");
   const legend = document.getElementById("meter-legend");
   meter.replaceChildren();
@@ -540,19 +680,19 @@ function renderHero(r) {
   });
   meter.setAttribute("aria-label", decided
     ? SERIES.map((se, k) => se.label + ": " + values[k]).join(", ")
-    : "Sin decisiones en este periodo");
+    : _("Sin decisiones en este periodo"));
 }
 
 function renderTiles(r) {
   const sm = r.summary;
   const hour = sm.most_active_hour;
   const tiles = [
-    ["Botones", nf.format(sm.total_button_shows), "mostrados en " + plural(r.days, "día", "días")],
-    ["Decisión media", sm.total_accepts + sm.total_dismissals ? nf1.format(sm.avg_decision_time_seconds) + " s" : "—", "hasta pulsar o descartar"],
-    ["Tiempo de vídeo", nf1.format(sm.total_active_time_hours) + " h", "reproduciendo"],
-    ["App más usada", sm.most_used_video_app || "—", "para ver vídeos"],
-    ["Hora más activa", hour === null ? "—" : hour + ":00", hour === null ? "" : "de " + hour + ":00 a " + (hour + 1) + ":00"],
-    ["No molestar", nf.format(sm.dnd_usage_count), sm.dnd_usage_count === 1 ? "vez activado" : "veces activado"],
+    [_("Botones"), nf.format(sm.total_button_shows), plural(r.days, "mostrados en {n} día", "mostrados en {n} días")],
+    [_("Decisión media"), sm.total_accepts + sm.total_dismissals ? nf1.format(sm.avg_decision_time_seconds) + " s" : "—", _("hasta pulsar o descartar")],
+    [_("Tiempo de vídeo"), nf1.format(sm.total_active_time_hours) + " h", _("reproduciendo")],
+    [_("App más usada"), sm.most_used_video_app || "—", _("para ver vídeos")],
+    [_("Hora más activa"), hour === null ? "—" : hour + ":00", hour === null ? "" : hourRange(hour).toLowerCase()],
+    [_("No molestar"), nf.format(sm.dnd_usage_count), sm.dnd_usage_count === 1 ? _("vez activado") : _("veces activado")],
   ];
   const box = document.getElementById("tiles");
   box.replaceChildren();
@@ -586,15 +726,15 @@ function renderDaily(r, animate) {
       title: i => dayLong.format(parseDay(r.daily[i].date)),
       extra: i => {
         const d = r.daily[i], closed = Math.max(0, d.shows - d.accepts - d.dismissals - d.timeouts);
-        return [...(closed ? [{ color: "transparent", value: nf.format(closed), label: "se cerró solo" + (closed === 1 ? "" : "s") }] : []),
-                { color: "transparent", value: nf1.format(d.video_hours) + " h", label: "de vídeo" }];
+        return [...(closed ? [{ color: "transparent", value: nf.format(closed), label: closed === 1 ? _("se cerró solo") : _("se cerraron solos") }] : []),
+                { color: "transparent", value: nf1.format(d.video_hours) + " h", label: _("de vídeo") }];
       },
-      empty: "Sin botones en este periodo",
-      aria: "Decisiones por día. Usa las flechas para recorrer los días.",
+      empty: _("Sin botones en este periodo"),
+      aria: _("Decisiones por día. Usa las flechas para recorrer los días."),
     });
   }
   card.querySelector(".table-wrap").replaceChildren(table(
-    "Decisiones por día", ["Día", "Botones", "Aceptados", "Descartados", "Sin respuesta", "Se cerraron solos", "Vídeo (h)"],
+    _("Decisiones por día"), [_("Día"), _("Botones"), _("Aceptados"), _("Descartados"), _("Sin respuesta"), _("Se cerraron solos"), _("Vídeo (h)")],
     r.daily.filter(d => d.shows || d.accepts || d.dismissals || d.timeouts || d.video_hours)
       .map(d => [dayShort.format(parseDay(d.date)), nf.format(d.shows), nf.format(d.accepts),
                  nf.format(d.dismissals), nf.format(d.timeouts),
@@ -607,15 +747,15 @@ function renderHours(r, animate) {
   if (!card.querySelector(".plot").hidden) {
     columnChart(card.querySelector(".plot"), {
       labels: r.hours.map((_, i) => i), height: 220, animate, peak: true,
-      series: [{ label: "Botones mostrados", color: "var(--accepted)", values: r.hours }],
+      series: [{ label: _("Botones mostrados"), color: "var(--accepted)", values: r.hours }],
       xTick: i => i % 3 === 0 ? i + "h" : "",
-      title: i => "De " + i + ":00 a " + (i + 1) + ":00",
-      empty: "Sin botones en este periodo",
-      aria: "Botones mostrados por hora del día. Usa las flechas para recorrer las horas.",
+      title: hourRange,
+      empty: _("Sin botones en este periodo"),
+      aria: _("Botones mostrados por hora del día. Usa las flechas para recorrer las horas."),
     });
   }
   card.querySelector(".table-wrap").replaceChildren(table(
-    "Botones mostrados por hora", ["Hora", "Botones"],
+    _("Botones mostrados por hora"), [_("Hora"), _("Botones")],
     r.hours.map((v, i) => [i + ":00–" + (i + 1) + ":00", v]).filter(row => row[1] > 0)
       .map(([hr, v]) => [hr, nf.format(v)])));
 }
@@ -624,7 +764,7 @@ function renderApps(r, animate) {
   const plot = document.querySelector("#apps .plot");
   plot.replaceChildren();
   if (!r.apps.length) {
-    plot.append(h("div", { class: "empty" }, "Sin vídeos en este periodo"));
+    plot.append(h("div", { class: "empty" }, _("Sin vídeos en este periodo")));
     return;
   }
   const max = Math.max(...r.apps.map(a => a[1]));
@@ -634,7 +774,7 @@ function renderApps(r, animate) {
     const track = h("div", { class: "track" });
     const fill = h("div", { class: "fill" + (animate ? " grow" : "") });
     fill.style.width = (count / max * 100) + "%";
-    fill.style.background = name === "Otras" ? "var(--timeout)" : "var(--accepted)";
+    fill.style.background = name === _("Otras") ? "var(--timeout)" : "var(--accepted)";
     if (animate) { fill.style.animationName = "grow-x"; fill.style.animationDelay = (i * 60) + "ms"; }
     track.append(fill);
     const label = h("span", { class: "name" }, name);
@@ -645,18 +785,271 @@ function renderApps(r, animate) {
   plot.append(list);
 }
 
+// ---- v2.0: pestaña Estudio -------------------------------------------------------------------------
+function fmtMinutes(m) {
+  m = Math.round(m);
+  if (m < 60) return m + " min";
+  const hours = Math.floor(m / 60), rest = m % 60;
+  return hours + " h" + (rest ? " " + rest + " min" : "");
+}
+
+function lineChart(plot, opts) {
+  plot.replaceChildren();
+  const values = opts.values;
+  if (!values.some(v => v !== null)) { plot.append(h("div", { class: "empty" }, opts.empty)); return; }
+  const n = values.length, W = Math.max(280, plot.clientWidth), H = opts.height;
+  const m = { l: 34, r: 10, t: 14, b: 26 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const x = i => m.l + (n === 1 ? pw / 2 : (i / (n - 1)) * pw), y = v => m.t + ph - (v / 100) * ph;
+  const svg = s("svg", { viewBox: "0 0 " + W + " " + H, height: H, tabindex: "0", role: "group", "aria-label": opts.aria });
+  for (const v of [0, 25, 50, 75, 100]) {
+    svg.append(s("line", { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: v ? "var(--grid)" : "var(--axis)", "shape-rendering": "crispEdges" }));
+    svg.append(s("text", { x: m.l - 8, y: y(v) + 4, "text-anchor": "end", class: "tick" }, String(v)));
+  }
+  let path = "";
+  values.forEach((v, i) => { if (v === null) return; path += (path && values[i - 1] !== null ? "L" : "M") + x(i) + "," + y(v); });
+  svg.append(s("path", { d: path, class: "line" }));
+  values.forEach((v, i) => {
+    const label = opts.xTick(i);
+    if (label) svg.append(s("text", { x: x(i), y: H - 6, "text-anchor": "middle", class: "tick" }, label));
+    if (v !== null) svg.append(s("circle", { cx: x(i), cy: y(v), r: 4, class: "dot" }));
+  });
+  const cross = s("line", { y1: m.t, y2: m.t + ph, class: "crosshair", visibility: "hidden" });
+  svg.append(cross);
+  const show = (i, clientX) => {
+    if (i < 0) { cross.setAttribute("visibility", "hidden"); hideTip(); return; }
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
+    const r = svg.getBoundingClientRect();
+    const v = values[i];
+    showTip(opts.title(i), [{ color: "var(--accepted)", value: v === null ? "—" : nf1.format(v), label: v === null ? _("sin sesiones") : _("de enfoque") }],
+            clientX ?? r.left + (x(i) / W) * r.width, r.top + ((v === null ? m.t + ph / 2 : y(v)) / H) * r.height);
+  };
+  let active = -1;
+  for (let i = 0; i < n; i++) {
+    const w = pw / Math.max(1, n - 1);
+    const hit = s("rect", { x: x(i) - w / 2, y: m.t, width: w, height: ph, fill: "transparent" });
+    hit.addEventListener("pointermove", e => { active = i; show(i, e.clientX); });
+    svg.append(hit);
+  }
+  svg.addEventListener("pointerleave", () => { active = -1; show(-1); });
+  svg.addEventListener("blur", () => show(-1));
+  svg.addEventListener("keydown", e => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    active = Math.max(0, Math.min(n - 1, (active < 0 ? (step > 0 ? -1 : n) : active) + step));
+    show(active);
+  });
+  plot.append(svg);
+}
+
+const CAL_STEPS = [0, 15, 30, 60, 120];  // minutos: cuanto más, más intenso
+function calColor(minutes) {
+  if (minutes <= 0) return "var(--surface-2)";
+  const level = CAL_STEPS.filter(v => minutes >= v).length;  // 1..5
+  return "color-mix(in srgb, var(--accepted) " + [0, 25, 45, 65, 85, 100][level] + "%, var(--surface-2))";
+}
+
+function calendarChart(plot, cells) {
+  plot.replaceChildren();
+  const first = parseDay(cells[0].date);
+  const offset = (first.getDay() + 6) % 7;  // lunes = 0
+  const weeks = Math.ceil((cells.length + offset) / 7);
+  const labelW = 26, gap = 4;
+  const size = Math.max(10, Math.min(30, (Math.max(280, plot.clientWidth) - labelW) / weeks - gap));
+  const W = labelW + weeks * (size + gap), H = 7 * (size + gap) + 18;
+  const svg = s("svg", { viewBox: "0 0 " + W + " " + H, width: W, height: H, class: "cal", role: "img",
+                         "aria-label": _("Días con estudio en las últimas 13 semanas") });
+  weekdayNarrow.map((d, i) => (i % 2 ? "" : d.toUpperCase())).forEach((d, i) => d && svg.append(s("text", { x: 0, y: 18 + i * (size + gap) + size * 0.75, class: "tick" }, d)));
+  cells.forEach((c, i) => {
+    const pos = i + offset, col = Math.floor(pos / 7), row = pos % 7;
+    const rect = s("rect", { x: labelW + col * (size + gap), y: 18 + row * (size + gap), width: size, height: size, rx: 3, fill: calColor(c.minutes), class: "cell" });
+    rect.addEventListener("pointermove", e => showTip(dayLong.format(parseDay(c.date)),
+      [{ color: "var(--accepted)", value: fmtMinutes(c.minutes), label: _("de estudio") }], e.clientX, e.clientY));
+    rect.addEventListener("pointerleave", hideTip);
+    svg.append(rect);
+    const day = parseDay(c.date);
+    if (day.getDate() <= 7 && row === 0) svg.append(s("text", { x: labelW + col * (size + gap), y: 11, class: "tick" },
+      monthShort.format(day)));
+  });
+  plot.append(svg);
+  const legend = h("div", { class: "cal-legend" });
+  legend.append(document.createTextNode(_("Menos")));
+  for (const v of [0, 10, 20, 45, 90, 150]) { const i = h("i"); i.style.background = calColor(v); legend.append(i); }
+  legend.append(document.createTextNode(_("Más")));
+  plot.append(legend);
+}
+
+function barList(plot, items, empty, animate) {
+  plot.replaceChildren();
+  if (!items.length) { plot.append(h("div", { class: "empty" }, empty)); return; }
+  const max = Math.max(...items.map(i => i.max || i.value), 1);
+  const list = h("div", { class: "bars", role: "list" });
+  items.forEach((item, i) => {
+    const row = h("div", { class: "bar-row", role: "listitem" });
+    const track = h("div", { class: "track" });
+    const fill = h("div", { class: "fill" + (animate ? " grow" : "") });
+    fill.style.width = Math.min(100, item.value / (item.max || max) * 100) + "%";
+    fill.style.background = item.muted ? "var(--timeout)" : "var(--accepted)";
+    if (animate) { fill.style.animationName = "grow-x"; fill.style.animationDelay = (i * 60) + "ms"; }
+    track.append(fill);
+    const label = h("span", { class: "name" }, item.name);
+    label.title = item.name;
+    row.append(label, track, h("span", { class: "num" }, item.text));
+    if (item.sub) row.append(h("span", { class: "sub" }, item.sub));
+    list.append(row);
+  });
+  plot.append(list);
+}
+
+function miniTiles(pairs) {
+  const box = h("div", { class: "mini-tiles" });
+  for (const [name, value] of pairs) {
+    const d = h("div");
+    d.append(h("span", {}, name), h("b", {}, value));
+    box.append(d);
+  }
+  return box;
+}
+
+function renderStudy(r, animate) {
+  const sm = r.summary;
+  document.getElementById("s-hero-label").textContent = subject ? _("Tiempo de {subject}", { subject: _(subject) }) : _("Tiempo de estudio");
+  document.getElementById("s-hero-value").textContent = sm.minutes ? fmtMinutes(sm.minutes) : "—";
+  document.getElementById("s-hero-sub").textContent = sm.sessions
+    ? plural(sm.sessions, "{n} sesión", "{n} sesiones") + " · " + _("enfoque medio {score}", { score: nf1.format(sm.avg_focus) })
+    : _("Todavía no hay sesiones de estudio en este periodo");
+  const meter = document.getElementById("s-goal-meter").firstChild;
+  const pct = sm.daily_goal ? Math.min(1, sm.today / sm.daily_goal) : 0;
+  meter.style.width = (pct * 100) + "%";
+  meter.className = animate ? "grow" : "";
+  if (animate) meter.style.animationName = "grow-x";
+  document.getElementById("s-goal-meter").setAttribute("aria-label", sm.daily_goal
+    ? _("Hoy {done} de {goal} minutos", { done: Math.round(sm.today), goal: sm.daily_goal }) : _("Sin objetivo diario"));
+  document.getElementById("s-goal-text").textContent = sm.daily_goal
+    ? Math.round(sm.today) + "/" + sm.daily_goal + " min" : fmtMinutes(sm.today);
+  document.getElementById("s-goal-sub").textContent = sm.daily_goal
+    ? (sm.today >= sm.daily_goal ? _("¡objetivo cumplido!") : _("objetivo diario")) : _("sin objetivo diario");
+  const streak = document.getElementById("s-streak");
+  streak.replaceChildren();
+  for (const [value, label] of [[sm.streak, sm.streak === 1 ? _("día de racha 🔥") : _("días de racha 🔥")],
+                                [sm.longest, _("récord")]]) {
+    const span = h("span");
+    span.append(h("b", {}, nf.format(value)), document.createTextNode(label));
+    streak.append(span);
+  }
+  const breaksTotal = sm.breaks.done + sm.breaks.missed;
+  const tiles = [
+    [_("Sesiones"), nf.format(sm.sessions), plural(r.days, "en {n} día", "en {n} días")],
+    [_("Enfoque medio"), sm.avg_focus === null ? "—" : nf1.format(sm.avg_focus), _("de 100")],
+    [_("Racha"), plural(sm.streak, "{n} día", "{n} días"), plural(sm.longest, "récord: {n} día", "récord: {n} días")],
+    [_("Objetivo diario"), sm.goal_rate === null ? "—" : Math.round(sm.goal_rate * 100) + " %", sm.goal_rate === null ? _("sin objetivo") : _("de los días cumplido")],
+    [_("Distracciones"), nf.format(sm.distractions.app + sm.distractions.website), _("evitadas")],
+    [_("Descansos"), breaksTotal ? Math.round(sm.breaks.done / breaksTotal * 100) + " %" : "—", breaksTotal ? _("hechos") : _("sin recordatorios")],
+  ];
+  const box = document.getElementById("s-tiles");
+  box.replaceChildren();
+  tiles.forEach(([label, value, hint], i) => {
+    const tile = h("div", { class: "card tile" + (animate ? " reveal" : "") });
+    if (animate) tile.style.animationDelay = (60 + i * 40) + "ms";
+    tile.append(h("span", { class: "label" }, label), h("span", { class: "value" }, value), h("span", { class: "hint" }, hint));
+    box.append(tile);
+  });
+  renderStudyDaily(r, animate);
+  const n = r.daily.length, every = n <= 10 ? 1 : n <= 31 ? 7 : 14;
+  lineChart(document.querySelector("#s-focus .plot"), {
+    values: r.daily.map(d => d.focus), height: 200,
+    xTick: i => (n - 1 - i) % every === 0 ? dayShort.format(parseDay(r.daily[i].date)) : "",
+    title: i => dayLong.format(parseDay(r.daily[i].date)), empty: _("Sin sesiones en este periodo"),
+    aria: _("Enfoque medio por día. Usa las flechas para recorrer los días."),
+  });
+  barList(document.querySelector("#s-subjects .plot"), r.subjects.map(([name, minutes, topics]) => ({
+    name: _(name), value: minutes, text: fmtMinutes(minutes), muted: name === "Sin categoría",
+    sub: topics.filter(([t]) => t).map(([t, m]) => t + " " + fmtMinutes(m)).join(" · "),
+  })), _("Sin estudio en este periodo"), animate);
+  barList(document.querySelector("#s-weekly .plot"), r.weekly.map(([name, done, target]) => ({
+    name, value: Math.min(done, target), max: target, text: Math.round(done) + "/" + target + " min",
+  })), _("Sin objetivos semanales (se ponen en Configuración → Objetivos)"), animate);
+  calendarChart(document.querySelector("#s-calendar .plot"), r.calendar);
+  columnChart(document.querySelector("#s-hours .plot"), {
+    labels: r.hours.map((_, i) => i), height: 200, animate, peak: false,
+    series: [{ label: _("minutos"), color: "var(--accepted)", values: r.hours.map(v => Math.round(v)) }],
+    xTick: i => i % 3 === 0 ? i + "h" : "", title: hourRange,
+    empty: _("Sin estudio en este periodo"), aria: _("Minutos estudiados por hora del día."),
+  });
+  columnChart(document.querySelector("#s-weekdays .plot"), {
+    labels: weekdayShort, height: 200, animate, peak: false,
+    series: [{ label: _("minutos"), color: "var(--accepted)", values: r.weekdays.map(v => Math.round(v)) }],
+    xTick: i => weekdayShort[i].replace(".", ""), title: i => capitalize(weekdayLong[i]),
+    empty: _("Sin estudio en este periodo"), aria: _("Minutos estudiados por día de la semana."),
+  });
+  const dplot = document.querySelector("#s-distractions .plot");
+  barList(dplot, r.targets.map(([name, count]) => ({ name, value: count, text: nf.format(count) })),
+          _("Ninguna en este periodo"), animate);
+  dplot.prepend(miniTiles([[_("Programas"), nf.format(sm.distractions.app)], [_("Webs"), nf.format(sm.distractions.website)]]));
+  const bplot = document.querySelector("#s-breaks .plot");
+  bplot.replaceChildren(miniTiles([[_("Hechos"), nf.format(sm.breaks.done)], [_("Sin hacer"), nf.format(sm.breaks.missed)]]));
+  if (!breaksTotal) bplot.append(h("div", { class: "empty" }, _("Sin recordatorios en este periodo")));
+  renderAchievements();
+}
+
+function renderStudyDaily(r, animate) {
+  const card = document.getElementById("s-daily");
+  const n = r.daily.length, every = n <= 10 ? 1 : n <= 31 ? 7 : 14;
+  if (!card.querySelector(".plot").hidden) {
+    columnChart(card.querySelector(".plot"), {
+      labels: r.daily.map(d => d.date), height: 240, animate, peak: true,
+      series: [{ label: _("minutos"), color: "var(--accepted)", values: r.daily.map(d => Math.round(d.minutes)) }],
+      xTick: i => (n - 1 - i) % every === 0 ? dayShort.format(parseDay(r.daily[i].date)) : "",
+      title: i => dayLong.format(parseDay(r.daily[i].date)),
+      extra: i => [{ color: "transparent", value: nf.format(r.daily[i].sessions), label: r.daily[i].sessions === 1 ? _("sesión") : _("sesiones") }],
+      empty: _("Sin estudio en este periodo"), aria: _("Minutos de estudio por día. Usa las flechas para recorrer los días."),
+    });
+  }
+  card.querySelector(".table-wrap").replaceChildren(table(
+    _("Minutos de estudio por día"), [_("Día"), _("Minutos"), _("Sesiones"), _("Enfoque")],
+    r.daily.filter(d => d.minutes || d.sessions).map(d => [dayShort.format(parseDay(d.date)), nf.format(Math.round(d.minutes)),
+      nf.format(d.sessions), d.focus === null ? "—" : nf1.format(d.focus)])));
+}
+
+function renderAchievements() {
+  const items = DATA.study.achievements;
+  const done = items.filter(a => a.unlocked_at);
+  document.getElementById("s-ach-desc").textContent = _("{done} de {total} conseguidos", { done: done.length, total: items.length });
+  const grid = h("div", { class: "badges" });
+  [...done.sort((a, b) => b.unlocked_at - a.unlocked_at), ...items.filter(a => !a.unlocked_at)].forEach(a => {
+    const badge = h("div", { class: "badge " + (a.unlocked_at ? "unlocked" : "locked"), title: a.description });
+    badge.append(h("span", { class: "ic" }, a.icon), h("b", {}, a.title),
+                 h("small", {}, a.unlocked_at ? new Date(a.unlocked_at * 1000).toLocaleDateString(LOCALE) : a.description));
+    grid.append(badge);
+  });
+  document.querySelector("#s-achievements .plot").replaceChildren(grid);
+}
+
 // ---- estado y montaje --------------------------------------------------------------------------
 const keys = Object.keys(DATA.ranges).sort((a, b) => a - b);
 let current = String(DATA.default);
 const saved = store("dashboard.range");
 if (saved && DATA.ranges[saved]) current = saved;
 let animateNext = true;
+let view = DATA.study ? (store("dashboard.view") === "spotify" ? "spotify" : "study") : "spotify";
+let subject = "";  // "" = todas las asignaturas
+function studyRange() {
+  return subject ? DATA.study.subjects[subject][current] : DATA.study.ranges[current];
+}
 
 function render(animate) {
   animateNext = animate;
   const r = DATA.ranges[current];
   const first = parseDay(r.daily[0].date), last = parseDay(r.daily[r.daily.length - 1].date);
-  document.getElementById("range-label").textContent = "Del " + dayShort.format(first) + " al " + dayShort.format(last);
+  document.getElementById("range-label").textContent = _("Del {from} al {to}", { from: dayShort.format(first), to: dayShort.format(last) });
+  document.getElementById("view-study").hidden = view !== "study";
+  document.getElementById("view-spotify").hidden = view !== "spotify";
+  document.getElementById("subject").hidden = view !== "study" || !Object.keys(DATA.study.subjects).length;
+  document.querySelector("h1").textContent = view === "study" ? _("Estadísticas de estudio") : _("Estadísticas de uso");
+  if (view === "study") {
+    renderStudy(studyRange(), animate);
+    return;
+  }
   renderHero(r);
   renderTiles(r);
   renderDaily(r, animate);
@@ -664,12 +1057,33 @@ function render(animate) {
   renderApps(r, animate);
 }
 
-document.getElementById("generated").textContent = "Spotify Coordinator · actualizado " +
-  dayShort.format(parseDay(DATA.generated.slice(0, 10))) + ", " + DATA.generated.slice(11);
+if (DATA.study) {  // pestañas Estudio / Spotify
+  const views = document.getElementById("views");
+  views.hidden = false;
+  for (const [id, text] of [["study", _("Estudio")], ["spotify", "Spotify"]]) {
+    const b = h("button", { type: "button", "aria-pressed": String(id === view) }, text);
+    b.addEventListener("click", () => {
+      view = id;
+      store("dashboard.view", id);
+      for (const other of views.children) other.setAttribute("aria-pressed", String(other === b));
+      render(true);
+    });
+    views.append(b);
+  }
+  const pick = document.getElementById("subject");
+  pick.append(h("option", { value: "" }, _("Todas las asignaturas")));
+  for (const name of Object.keys(DATA.study.subjects)) pick.append(h("option", { value: name }, _(name)));
+  pick.addEventListener("change", () => { subject = pick.value; render(true); });
+}
+
+translateStatic();
+document.title = _(document.title);
+document.getElementById("generated").textContent = _("Spotify Coordinator · actualizado {date}, {time}", {
+  date: dayShort.format(parseDay(DATA.generated.slice(0, 10))), time: DATA.generated.slice(11) });
 
 const seg = document.getElementById("ranges");
 for (const k of keys) {
-  const b = h("button", { type: "button", "aria-pressed": String(k === current) }, k + " días");
+  const b = h("button", { type: "button", "aria-pressed": String(k === current) }, _("{n} días", { n: k }));
   b.addEventListener("click", () => {
     current = k;
     store("dashboard.range", k);
@@ -682,7 +1096,7 @@ for (const k of keys) {
 const themeBtn = document.getElementById("theme");
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
-  themeBtn.setAttribute("aria-label", theme === "dark" ? "Cambiar a tema claro" : "Cambiar a tema oscuro");
+  themeBtn.setAttribute("aria-label", theme === "dark" ? _("Cambiar a tema claro") : _("Cambiar a tema oscuro"));
 }
 const savedTheme = store("dashboard.theme");  // si se cambió en esta página, manda eso
 applyTheme(savedTheme === "light" || savedTheme === "dark" ? savedTheme : DATA.theme === "light" ? "light" : "dark");
@@ -694,6 +1108,7 @@ themeBtn.addEventListener("click", () => {
 
 setupToggle(document.getElementById("daily"), a => renderDaily(DATA.ranges[current], a));
 setupToggle(document.getElementById("hours"), a => renderHours(DATA.ranges[current], a));
+if (DATA.study) setupToggle(document.getElementById("s-daily"), a => renderStudyDaily(studyRange(), a));
 
 render(true);
 let resizeFrame = 0, lastWidth = document.querySelector("main").clientWidth;
@@ -704,6 +1119,7 @@ window.addEventListener("resize", () => {
     if (w === lastWidth) return;
     lastWidth = w;
     const r = DATA.ranges[current];
+    if (view === "study") { renderStudy(studyRange(), false); return; }
     renderDaily(r, false);
     renderHours(r, false);
   });

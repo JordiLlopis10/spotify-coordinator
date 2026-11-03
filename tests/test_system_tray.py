@@ -329,3 +329,108 @@ def test_icon_always_matches_logical_state(ops):
                 assert e.icon.title == tooltip(state, error, e.clock())
         finally:
             e.tray.stop()
+
+
+# ---- v2.0: sesiones de estudio en la bandeja --------------------------------------------------
+from study_coordinator import StudyStatus  # noqa: E402
+from system_tray import status_of, study_text  # noqa: E402
+
+SUBJECTS = (("IA", ("Agentes", "RAG")), ("Mates", ()))
+
+
+def study_env(tmp_path, **status):
+    holder = {"status": StudyStatus(enabled=True, subjects=SUBJECTS, **status)}
+    calls = []
+    e = Env(tmp_path, study_status=lambda: holder["status"],
+            on_start_study=lambda s, t: calls.append(("start", s, t)),
+            on_end_study=lambda: calls.append(("end",)))
+    assert e.tray.start()
+    return e, holder, calls
+
+
+def visible_texts(menu):
+    return [it.text for it in menu if it.visible]
+
+
+def test_study_off_looks_like_v1(env):
+    assert "Empezar sesión de estudio" not in visible_texts(env.icon.menu)
+    assert status_of(None, None, StudyStatus()) is TrayStatus.ACTIVE
+    assert study_text(StudyStatus()) == "" and study_text(None) == ""
+
+
+def test_idle_menu_offers_subjects(tmp_path):
+    e, holder, calls = study_env(tmp_path, daily_goal=120, today_minutes=30, streak=4)
+    try:
+        texts = visible_texts(e.icon.menu)
+        assert "Empezar sesión de estudio" in texts and not any(t.startswith("Terminar") for t in texts)
+        assert "Hoy: 30/120 min (25 %)" in texts and "Racha: 4 días 🔥" in texts
+        start = e.item("Empezar sesión de estudio").submenu
+        assert visible_texts(start) == ["IA", "Mates", "Sin categoría"]
+        e.click("Empezar sesión de estudio", "IA", "RAG")
+        e.click("Empezar sesión de estudio", "Mates")
+        e.click("Empezar sesión de estudio", "Sin categoría")
+        assert calls == [("start", "IA", "RAG"), ("start", "Mates", ""), ("start", "", "")]
+        assert e.icon.icon is e.tray._images[TrayStatus.IDLE]  # gris: sin sesión
+    finally:
+        e.tray.stop()
+
+
+def test_studying_menu_icon_and_tooltip(tmp_path):
+    e, holder, calls = study_env(tmp_path, active=True, subject="IA", topic="RAG", minutes=45,
+                                 focus_score=95, today_minutes=78, daily_goal=120, streak=5)
+    try:
+        e.tray.refresh()
+        assert e.icon.icon is e.tray._images[TrayStatus.ACTIVE]  # verde: estudiando
+        assert e.icon.title == ("Spotify Coordinator: Estudiando IA (RAG) · 45 min · enfoque 95 · "
+                                "hoy 78/120 min · racha 5")
+        assert len(e.icon.title) <= 127
+        e.click("Terminar sesión (IA · 45 min)")
+        assert calls == [("end",)]
+        holder["status"] = StudyStatus(True, True, "IA", "RAG", 0, 46, 95, 79, 120, 5, True, SUBJECTS)
+        e.tray.refresh()
+        assert e.icon.icon is e.tray._images[TrayStatus.PAUSED]  # amarillo: recordatorio
+        holder["status"] = StudyStatus(True, True, "IA", "RAG", 0, 47, 95, 80, 120, 5, False, SUBJECTS)
+        before = len(e.icon.notifications)
+        e.tray.refresh()
+        assert len(e.icon.notifications) == before  # responder el aviso no es «Vigilancia reanudada»
+    finally:
+        e.tray.stop()
+
+
+def test_idle_tooltip_with_progress():
+    assert study_text(StudyStatus(True, today_minutes=0)) == ""
+    assert study_text(StudyStatus(True, today_minutes=75, streak=2)) == "hoy 1 h 15 min · racha 2"
+    assert len(tooltip(None, None, T0, StudyStatus(True, True, "x" * 60, "y" * 60, 0, 600, 80,
+                                                   600, 900, 300))) == 127
+
+
+def test_app_icon_is_the_dashboard_logo():
+    from system_tray import make_app_icon
+
+    img = make_app_icon(64)
+    assert img.size == (64, 64) and img.mode == "RGBA"
+    assert img.getpixel((0, 0))[3] == 0                 # esquinas redondeadas, transparentes
+    assert img.getpixel((32, 32))[:3] == (255, 255, 255)  # el ▶ blanco
+    green, violet = img.getpixel((14, 14)), img.getpixel((50, 50))
+    assert green[1] > green[2] and violet[2] > violet[1]  # degradado verde → violeta
+
+
+def test_notices_use_the_windows_toast_and_fall_back(tmp_path):
+    """Los avisos salen como notificación de Windows (con el nombre de la app); si no se puede,
+    con el aviso clásico de la bandeja."""
+    toasts, ok = [], [True]
+
+    def toast(title, message):
+        toasts.append((title, message))
+        return ok[0]
+
+    e = Env(tmp_path, toast=toast)
+    assert e.tray.start()
+    try:
+        e.tray.show_notification("App bloqueada", "discord.exe")
+        assert toasts == [("App bloqueada", "discord.exe")] and e.icon.notifications == []
+        ok[0] = False
+        e.tray.show_notification("Otra", "vez")
+        assert e.icon.notifications == [("Otra", "vez")]
+    finally:
+        e.tray.stop()

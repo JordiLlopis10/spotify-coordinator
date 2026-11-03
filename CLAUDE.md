@@ -107,6 +107,11 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
   dataviz: aceptados verde #19a34a/#138a3d, descartados violeta #9085e9/#6250d6, sin respuesta
   gris (verde+naranja fallaba con deuteranopia). "Se cerraron solos" = mostrados − decididos
   (el vídeo siguió, No molestar, app cerrada): no hay evento propio, se deriva.
+  v2.0: con estudio activado (o si hay eventos de estudio) `DATA.study = {ranges, subjects:
+  {asignatura: ranges}, achievements}` (`study_stats.dashboard_study`) y aparecen las pestañas
+  Estudio (por defecto) / Spotify y el filtro por asignatura; sin estudio `DATA.study` es null
+  y la página es la de la v1. Capturas de móvil: Chrome headless no baja de 500 px, usar un
+  iframe de 390 px.
 - `storage.py` — `atomic_write_text()` (temporal + `os.replace`), para todo fichero que se reescribe.
 - `system_tray.py` — `SystemTrayIcon` (pystray en hilo propio + hilo de refresco cada 15 s):
   icono verde/amarillo/rojo, tooltip con minutos restantes, menú (estado, reanudar, No molestar,
@@ -137,12 +142,83 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
   (`dnd_dialogs.prompt`, Tk sin marco con los colores de la web) y tema inicial del dashboard.
 - El botón flotante (`ui._render`) va a juego: cristal oscuro #13151c con borde de 1 px, icono
   con degradado verde→violeta; las referencias de `tests/visual/` se regeneraron.
+- **v2.0 (Focus Study Assistant)**: plan en `.kiro/specs/focus-study-assistant/tasks.md` (manda
+  sobre design.md; ver «Decisiones de adaptación»). Todo desactivado por defecto.
+  - `config.py`: secciones `study`, `blocking`, `wellness`, `goals` (congeladas, validación
+    permisiva; `clean_name`/`clean_domain`/`clean_exe`; `LIMITS` compartidos con la ventana).
+  - `study_form.py`: formulario <-> esas secciones (lo llama `config_gui.form_from_config/
+    config_from_form`); la ventana Tk parte de lo guardado para no borrar lo que no muestra.
+  - `platforms.py`: `classify(textos)` por palabras clave (sin acentos/mayúsculas, palabras
+    completas, las del usuario primero), `detect()` con títulos de ventanas del navegador y
+    reuniones de Zoom/Teams. Los títulos nunca salen del módulo ni van al log.
+  - `study_session.py`: `StudySession` inmutable, `SessionSummary`, `study_state.json`;
+    `StudySessionManager` (start/end/touch/auto_end/recover, distracciones y descansos). El
+    evento `study_session_ended` lleva sus totales y su `started_at`/`ended_at` reales (se
+    registra más tarde al recuperar o cerrarse sola). Sin asignatura -> «Sin categoría», que no
+    sustituye a la última elección.
+  - `study_stats.py`: sesiones y agregados (día, hora, día de la semana, asignatura, tema)
+    desde events.json; reparte con instantes reales (medianoche y cambio de hora); CSV.
+  - `gamification.py`: enfoque (80 −5/distracción +10 si ≥45 min +5 sin recordatorios
+    ignorados +5 sin distracciones), rachas (vivas si se estudió hoy o ayer), objetivos, 27
+    logros con fecha deducida recorriendo el historial (nunca se pierden).
+  - `wellness.py`: temporizadores de vista/postura/agua, uno a la vez, 2 min para responder.
+  - `study_coordinator.py`: `StudyCoordinator` une todo (sin Tk ni Windows; interfaz `StudyUI`,
+    reloj y bloqueadores inyectados). Solo en el hilo principal: lo de otros hilos entra por
+    `post` (call_soon_threadsafe). main.py llama a `detected(plataforma, suena)` cada 5 s y a
+    `tick()` en cada vuelta; `status` (StudyStatus inmutable) lo lee la bandeja. «Ahora no»
+    vale hasta que la clase desaparezca 5 min. El hosts se aplica/quita en un hilo (tarda); al
+    salir, `shutdown()` lo quita esperando. Asignaturas nuevas del diálogo -> config.json.
+  - settings.html: encender algo de Bloqueo o Bienestar (una web, un programa, «Bloquear
+    webs», un recordatorio) con su interruptor general apagado lo enciende también y lo
+    avisa (`MASTER_OF`); con el general apagado, sus tarjetas salen atenuadas con una nota.
+  - `study_dialogs.py`: elegir asignatura (cuenta atrás), recordatorio (esquina contraria al
+    botón, sin robar el foco), resumen y continuar sesión; todo sobre `dnd_dialogs.Card`.
+  - Bandeja con estudio: gris sin sesión, verde estudiando, amarillo recordatorio o DND;
+    menú Empezar (submenú dinámico de asignaturas)/Terminar, «Hoy» y «Racha».
+  - `distraction_blocker.py`: `AppBlocker` (hilo cada `check_seconds`; la lista de procesos
+    sale de una instantánea Toolhelp32, ~10 ms, porque `psutil.process_iter` tarda ~1 s la
+    primera vez; psutil solo para cerrar. `PROTECTED` nunca, ni esta app; una app que se reabre
+    cuenta una vez por minuto). De una distracción solo se guarda el dominio o el .exe
+    (`study_session.sanitize_target`). Un fallo inesperado del asistente en el bucle de main.py
+    va al log con su traza y un aviso, y Spotify sigue (`study_failed`). Webs: `HostsBlocker`
+    escribe `blocking_request.json` y lanza la tarea `SpotifyCoordinator-Hosts`
+    (`schtasks /Run`), que ejecuta `hosts_helper.ps1` **desde Program Files** con privilegios
+    (instalada una vez con UAC por `hosts_task.ps1`; nunca un .py de la carpeta de la app:
+    sería una escalada de privilegios). El ayudante revalida dominios, solo toca su sección
+    (marcadores), es byte a byte reversible y no sigue enlaces simbólicos. Los .ps1 llevan BOM
+    (PowerShell 5.1 lee los .ps1 sin BOM como ANSI). Tests: hosts temporal (-HostsPath) y una
+    tarea de prueba sin privilegios; nunca el hosts real. `blocked_domain_in_title`: el intento
+    de abrir una web bloqueada se ve en el título de la página de error del navegador.
 - `hotkeys.py` — `HotkeyManager` (RegisterHotKey en un hilo con su bucle de mensajes);
   `normalize_hotkey("Alt+Ctrl+S")` → `"ctrl+alt+s"`, `format_hotkey()` para mostrarlo.
 - `dnd_dialogs.py` — diálogos de "Otra duración…" (minutos) y "Hasta las…" (acepta 18:30, 9.05, 18h).
 - Plan y estado por tareas en `.kiro/specs/enhanced-features-pack/tasks.md` (fases 1-9 y tarea 25 hechas).
 - Relojes: `Controller` usa `time.monotonic()`; DND y estadísticas usan `time.time()` (se persisten).
-- `install_startup.py` — acceso directo en Startup (`--remove` para quitarlo).
+- `programs.py` — programas para elegir en Bloqueo: accesos del menú Inicio + procesos con
+  ventana, con nombre e icono (PowerShell con -EncodedCommand: con «-Command -» los bloques
+  de varias líneas fallan en silencio). Sin los de `PROTECTED`, la carpeta de Windows ni
+  instaladores. Solo se muestra; se guarda el nombre del .exe.
+- `app_identity.py` — la app ante Windows con su nombre e icono, no los de Python:
+  AppUserModelID propio registrado en HKCU, `app.ico`/`app.png` (generados), icono en las
+  ventanas Tk y en la de pywebview (`window.native.Icon`), y `show_toast()` (notificación
+  WinRT): los avisos clásicos de Shell_NotifyIcon salen siempre como «Python».
+- `i18n.py` — español e inglés al estilo gettext: `_("texto en español")` devuelve la
+  traducción de `locales/en.json` (o el mismo texto); `N_()` marca constantes que se traducen
+  al mostrarlas; `plural(n, "{n} día", "{n} días")`; huecos con nombre y `.format()`, nunca
+  f-strings en textos de interfaz. `ui.language` = auto/es/en. Las páginas reciben el catálogo
+  (`page_strings()`: settings `load()` y `DATA.i18n` del dashboard) y usan una `_()` igual en
+  JS; lo fijo de settings.html lleva `data-i18n`, el dashboard traduce sus textos fijos solo.
+  El menú de la bandeja son funciones (`tr()`): cambia de idioma sin reiniciar. Los datos
+  («Sin categoría», el texto del botón por defecto) se guardan en español y se traducen al
+  mostrarlos. Al añadir un texto de interfaz: márcalo y añade su traducción a en.json
+  (`tests/test_i18n.py` falla si falta). El log no se traduce. En los tests «auto» es español.
+- `README.md`/`README.en.md` (resumen, instalación, referencia de `config.json`) y
+  `GUIA.md`/`GUIDE.md` (guía de uso
+  en español: sesiones, bloqueo y su permiso, logros, problemas frecuentes). Mantenerlas
+  al día con lo que cambie la app.
+- `install_startup.py` — acceso directo en Startup, o en el escritorio con `--desktop`
+  (`--remove` para quitarlo). Genera `app.ico` (`system_tray.make_app_icon`, ignorado por git).
+  El del escritorio lanza `main.py --shortcut`: si ya hay otra copia, un MessageBox lo dice.
 - `run.bat` (con consola, acepta `--debug`) / `run_silent.bat` (pythonw).
 - `tests/` — `test_controller.py` (lógica), `test_ui_improvements.py` (render), y con hypothesis:
   `test_config.py`, `test_dnd_manager.py`, `test_animation_manager.py` (ventana y reloj falsos),
@@ -162,14 +238,20 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
   `test_e2e.py` (marca `e2e`): `amain()` entero en un hilo con MockSMTC, carpeta temporal, diálogos
   sustituidos, reloj de main adelantable y atajos Ctrl+Alt+Shift+F22/F23 (no chocan con la copia
   real de la app, que tiene Ctrl+Alt+S). `test_dashboard_render.py` (marca `visual`): abre el
-  dashboard en Chrome headless y falla con cualquier mensaje de consola.
+  dashboard en Chrome headless y falla con cualquier mensaje de consola. `test_v1_compat.py`:
+  `test_settings_page.py` (marca `visual`): settings.html en Chrome headless con un API de
+  pywebview simulado (datos reales de `load()`). `conftest.py` impide lanzar la tarea real
+  `SpotifyCoordinator-Hosts` (tocaría el bloqueo de verdad); las apps de `test_e2e.py` ven
+  la tarea como no instalada.
+  `tests/fixtures/v1` (config.json, events.json y stats.db escritos por el código de la v1,
+  commit b81662f) siguen funcionando sin cambios (por eso el .gitignore ancla `/events.json`).
 
 Flujo: eventos WinRT (otros hilos) → `call_soon_threadsafe` → `MediaWatcher.refresh()` →
 `Controller.update(snapshot, now)` → `Actions` (ui.show/hide, pause/play Spotify).
 
 ## Comandos
 ```powershell
-.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 476 a 29/10/2026)
+.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 810 a 03/11/2026, cobertura 94 %)
 .\.venv\Scripts\python -m pytest -q -m "not visual and not e2e"   # rápido
 .\.venv\Scripts\python -m pytest -q --cov    # cobertura (.coveragerc)
 .\run.bat --debug                            # ejecutar con logs detallados

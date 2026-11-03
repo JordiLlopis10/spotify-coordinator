@@ -24,6 +24,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
+from i18n import _, format_number, language, page_strings
 from storage import InterProcessLock, atomic_write_text
 
 log = logging.getLogger("stats")
@@ -35,6 +36,25 @@ ALLOWED_METADATA: dict[str, type | tuple[type, ...]] = {
     "video_app": str,
     "decision_time": (int, float),
     "mode": str,
+    # v2.0. Nunca URLs ni títulos de ventanas o vídeos: `target` es un dominio o un .exe.
+    "session_id": str,
+    "subject": str,
+    "topic": str,
+    "platform": str,
+    "trigger": str,          # "auto", "manual", "recovered"
+    "minutes": (int, float),
+    "started_at": (int, float),  # inicio y fin reales de una sesión (el evento se registra
+    "ended_at": (int, float),    # después: al recuperarla o al cerrarse sola)
+    "focus_score": (int, float),
+    "app_distractions": int,
+    "website_distractions": int,
+    "breaks_done": int,
+    "breaks_missed": int,
+    "kind": str,             # distracción: "app"/"website"; descanso: "eye"/"posture"/"hydration"
+    "target": str,           # "discord.exe" o "reddit.com"
+    "outcome": str,          # "done", "snoozed", "missed"
+    "achievement": str,
+    "goal": str,             # "daily" o "weekly:<asignatura>"
 }
 MAX_TEXT = 100  # longitud máxima de un valor de texto en la metadata
 DASHBOARD_TEMPLATE = Path(__file__).with_name("dashboard_template.html")
@@ -53,6 +73,14 @@ class EventType(Enum):
     VIDEO_PAUSED = "video_paused"
     DND_ENABLED = "dnd_enabled"
     DND_DISABLED = "dnd_disabled"
+    # v2.0: asistente de estudio (study_stats.py los agrega)
+    STUDY_STARTED = "study_session_started"
+    STUDY_ENDED = "study_session_ended"
+    DISTRACTION_BLOCKED = "distraction_blocked"
+    BREAK_SHOWN = "break_reminder_shown"
+    BREAK_ANSWERED = "break_reminder_answered"
+    ACHIEVEMENT_UNLOCKED = "achievement_unlocked"
+    GOAL_ACHIEVED = "goal_achieved"
 
 
 @dataclass(frozen=True)
@@ -214,7 +242,7 @@ def dashboard_range(by_date: dict[str, DayStats], today: date, days: int) -> dic
                    "dismissals": d.dismissals, "timeouts": d.timeouts,
                    "video_hours": round(d.total_active_seconds / 3600, 2)} for d in stats],
         "hours": [sum(d.hourly_shows[h] for d in stats) for h in range(24)],
-        "apps": top + ([["Otras", rest]] if rest else []),
+        "apps": top + ([[_("Otras"), rest]] if rest else []),
     }
 
 
@@ -222,17 +250,18 @@ def format_summary(s: StatsSummary, days: int) -> str:
     """Resumen legible (un dato por línea) para diálogos."""
     hour = f"{s.most_active_hour}:00" if s.most_active_hour is not None else "—"
     return "\n".join([
-        f"Últimos {days} días",
+        _("Últimos {days} días").format(days=days),
         "",
-        f"Botones mostrados: {s.total_button_shows}",
-        f"Aceptados: {s.total_accepts}   Descartados: {s.total_dismissals}   "
-        f"Sin respuesta: {s.total_timeouts}",
-        f"Tasa de aceptación: {s.accept_rate * 100:.0f} %",
-        f"Tiempo medio de decisión: {s.avg_decision_time_seconds:.1f} s",
-        f"Tiempo de vídeo: {s.total_active_time_hours:.1f} h",
-        f"App de vídeo más usada: {s.most_used_video_app or '—'}",
-        f"Hora más activa: {hour}",
-        f"Veces en No molestar: {s.dnd_usage_count}",
+        _("Botones mostrados: {count}").format(count=s.total_button_shows),
+        _("Aceptados: {accepts}   Descartados: {dismissals}   Sin respuesta: {timeouts}").format(
+            accepts=s.total_accepts, dismissals=s.total_dismissals, timeouts=s.total_timeouts),
+        _("Tasa de aceptación: {rate} %").format(rate=round(s.accept_rate * 100)),
+        _("Tiempo medio de decisión: {seconds} s").format(
+            seconds=format_number(s.avg_decision_time_seconds, 1)),
+        _("Tiempo de vídeo: {hours} h").format(hours=format_number(s.total_active_time_hours, 1)),
+        _("App de vídeo más usada: {app}").format(app=s.most_used_video_app or "—"),
+        _("Hora más activa: {hour}").format(hour=hour),
+        _("Veces en No molestar: {count}").format(count=s.dnd_usage_count),
     ])
 
 
@@ -412,6 +441,20 @@ class StatisticsManager:
                 log.info("Borrados %d eventos de hace más de %d días", removed, days)
         return removed
 
+    def delete_events(self, kinds: Iterable[EventType]) -> int:
+        """Borra de events.json los eventos de esos tipos (p. ej. todos los de estudio). Devuelve
+        cuántos. Con el mismo bloqueo entre procesos que la escritura de la app."""
+        kinds = set(kinds)
+        with self._file_lock, self._shared_lock:
+            events = self.read_events()
+            keep = [e for e in events if e.event_type not in kinds]
+            removed = len(events) - len(keep)
+            if removed:
+                atomic_write_text(self._events_path, "".join(e.to_json() + "\n" for e in keep))
+                log.info("Borrados %d eventos a petición del usuario", removed)
+        self._dashboard_key = None
+        return removed
+
     # ---- stats.db -------------------------------------------------------
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self._db_path, timeout=1.0)
@@ -515,17 +558,21 @@ class StatisticsManager:
         dnd.add_listener(listener)
 
     def generate_html_dashboard(self, output_path: Path | str, days: int = 30,
-                                theme: str = "dark") -> bool:
+                                theme: str = "dark", study: Any = None) -> bool:
         """Página autónoma (dashboard_template.html): gráficos en SVG dibujados por la propia
         página, sin librerías ni nada que descargar. Los datos van incrustados para los
         periodos de DASHBOARD_RANGES (más `days`, que es el que se ve al abrirla). `theme` es el
         tema con el que abre (el de la configuración; el botón de la página lo cambia solo ahí).
+        `study`: la configuración (Config) si el asistente de estudio está activado, para la
+        pestaña Estudio (también sale si ya hay datos de estudio).
 
         Si nada cambió desde la última vez (mismos eventos, día, periodo y plantilla) y la
         página sigue ahí, no se vuelve a generar. Devuelve True si se escribió.
         """
         output_path = Path(output_path)
-        key = (output_path.resolve(), days, theme, self._events_signature(),
+        goals = study.goals if study is not None else None
+        key = (output_path.resolve(), days, theme, goals, study is not None, language(),
+               self._events_signature(),
                date.fromtimestamp(self._clock()), DASHBOARD_TEMPLATE.stat().st_mtime_ns)
         if key == self._dashboard_key and output_path.exists():
             return False
@@ -537,12 +584,42 @@ class StatisticsManager:
             "default": days,
             "theme": theme,
             "ranges": {str(n): dashboard_range(by_date, today, n) for n in ranges},
+            "i18n": page_strings(),  # idioma, formato de fechas y números, y textos
         }
+        data["study"] = self._study_dashboard(today, ranges, study)
         payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
         template = DASHBOARD_TEMPLATE.read_text(encoding="utf-8")
         atomic_write_text(output_path, template.replace("/*__DATA__*/null", payload, 1))
         self._dashboard_key = key
         return True
+
+    def _study_dashboard(self, today: date, ranges: list[int], cfg: Any) -> dict[str, Any] | None:
+        """Datos de la pestaña Estudio, o None si no hay estudio (ni activado ni datos)."""
+        from gamification import ACHIEVEMENTS, unlocked
+        from study_stats import STUDY_EVENTS, dashboard_study, events_for_subject, history_items
+
+        events = self.read_events()
+        if cfg is None and not any(e.event_type in STUDY_EVENTS for e in events):
+            return None
+        g = cfg.goals if cfg is not None else None
+        daily_goal = g.daily_minutes if g else 0
+        minimum = g.streak_minimum_minutes if g else 30
+        weekly = g.weekly_subject_minutes if g else ()
+        when, _history = unlocked(history_items(events), minimum, daily_goal)
+        study_ranges = {str(n): dashboard_study(events, today, n, daily_goal, minimum, weekly)
+                        for n in ranges}
+        by_subject = {}  # filtro por asignatura: las del periodo más largo, de más a menos tiempo
+        for name, _minutes, _topics in study_ranges[str(max(ranges))]["subjects"]:
+            only = events_for_subject(events, name)
+            goals = [(s, m) for s, m in weekly if s == name]
+            by_subject[name] = {str(n): dashboard_study(only, today, n, 0, minimum, goals)
+                                for n in ranges}
+        return {
+            "ranges": study_ranges,
+            "subjects": by_subject,
+            "achievements": [{"id": a.id, "title": _(a.title), "description": _(a.description),
+                              "icon": a.icon, "unlocked_at": when.get(a.id)} for a in ACHIEVEMENTS],
+        }
 
     def _events_signature(self) -> tuple[int, int] | None:
         """(mtime, tamaño) de events.json tras escribir lo encolado; None si no existe."""

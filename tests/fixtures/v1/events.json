@@ -1,0 +1,26 @@
+{"timestamp": 1780301100.0, "event_type": "video_started", "metadata": {"video_app": "chrome"}}
+{"timestamp": 1780302000.0, "event_type": "video_paused", "metadata": {"video_app": "chrome"}}
+{"timestamp": 1780302001.0, "event_type": "button_shown", "metadata": {"video_app": "chrome"}}
+{"timestamp": 1780302004.0, "event_type": "button_accepted", "metadata": {"decision_time": 3.0}}
+{"timestamp": 1780329900.0, "event_type": "video_started", "metadata": {"video_app": "msedge"}}
+{"timestamp": 1780330800.0, "event_type": "video_paused", "metadata": {"video_app": "msedge"}}
+{"timestamp": 1780330801.0, "event_type": "button_shown", "metadata": {"video_app": "msedge"}}
+{"timestamp": 1780330804.0, "event_type": "button_dismissed", "metadata": {"decision_time": 3.0}}
+{"timestamp": 1780383900.0, "event_type": "video_started", "metadata": {"video_app": "chrome"}}
+{"timestamp": 1780384800.0, "event_type": "video_paused", "metadata": {"video_app": "chrome"}}
+{"timestamp": 1780384801.0, "event_type": "button_shown", "metadata": {"video_app": "chrome"}}
+{"timestamp": 1780384804.0, "event_type": "button_timeout", "metadata": {}}
+{"timestamp": 1780513500.0, "event_type": "video_started", "metadata": {"video_app": "firefox"}}
+{"timestamp": 1780514400.0, "event_type": "video_paused", "metadata": {"video_app": "firefox"}}
+{"timestamp": 1780514401.0, "event_type": "button_shown", "metadata": {"video_app": "firefox"}}
+{"timestamp": 1780514404.0, "event_type": "button_accepted", "metadata": {"decision_time": 3.0}}
+{"timestamp": 1780650300.0, "event_type": "video_started", "metadata": {"video_app": "chrome"}}
+{"timestamp": 1780651200.0, "event_type": "video_paused", "metadata": {"video_app": "chrome"}}
+{"timestamp": 1780651201.0, "event_type": "button_shown", "metadata": {"video_app": "chrome"}}
+{"timestamp": 1780651204.0, "event_type": "button_accepted", "metadata": {"decision_time": 3.0}}
+{"timestamp": 1780927500.0, "event_type": "video_started", "metadata": {"video_app": "chrome"}}
+{"timestamp": 1780928400.0, "event_type": "video_paused", "metadata": {"video_app": "chrome"}}
+{"timestamp": 1780928401.0, "event_type": "button_shown", "metadata": {"video_app": "chrome"}}
+{"timestamp": 1780928404.0, "event_type": "button_dismissed", "metadata": {"decision_time": 3.0}}
+{"timestamp": 1780928404.0, "event_type": "dnd_enabled", "metadata": {"mode": "timed_30"}}
+{"timestamp": 1780579800.0, "event_type": "dnd_disabled", "metadata": {"mode": "timed_30"}}

@@ -10,6 +10,7 @@ import csv
 import ctypes
 import json
 import logging
+import os
 import sys
 import threading
 import time
@@ -62,7 +63,7 @@ def wait_for(check, timeout=5.0, what="la condición"):
 def base_config(**overrides):
     data = {"wait_seconds": 1, "debounce_seconds": 0.5, "button_timeout_seconds": 60,
             "poll_seconds": 1, "show_notifications": False, "hotkeys": HOTKEYS,
-            "ui": {"button_position": "top_right",
+            "ui": {"button_position": "top_right", "language": "es",
                    "animation": {"type": "fade_slide", "duration_ms": 200}}}
     data.update(overrides)
     return json.dumps(data, indent=2)
@@ -90,6 +91,7 @@ class RunningApp:
             monkeypatch.setattr(main.messagebox, name, lambda title, text, _n=name, **kw:
                                 self.dialogs.append((_n, title, text)))
         self.notices = []  # notificaciones de la bandeja (aunque estén desactivadas)
+        monkeypatch.setattr(main, "show_toast", lambda title, message: True)  # nada en pantalla
         real_notify = main.SystemTrayIcon.show_notification
         monkeypatch.setattr(main.SystemTrayIcon, "show_notification",
                             lambda tray, title, message: (self.notices.append((title, message)),
@@ -101,6 +103,15 @@ class RunningApp:
         for name, seen in (("SystemTrayIcon", self.trays), ("ButtonUI", self.buttons),
                            ("ConfigGUI", self.guis)):
             monkeypatch.setattr(main, name, self._recording(getattr(main, name), seen))
+        # el bloqueo de webs de la app de prueba no mira el hosts ni la tarea del sistema (que
+        # pueden ser los de tu bloqueo de verdad): para ella no hay tarea ni sección en el hosts
+        real_coordinator = main.StudyCoordinator
+
+        def coordinator(*args, **kwargs):
+            kwargs.setdefault("hosts_task_installed", lambda: False)
+            kwargs.setdefault("hosts_section_present", lambda: False)
+            return real_coordinator(*args, **kwargs)
+        monkeypatch.setattr(main, "StudyCoordinator", coordinator)
         self.error = None
         self.expected_errors = []  # trozos de mensajes de ERROR que el test provoca a propósito
         self.thread = threading.Thread(target=self._run, name="app-main")
@@ -294,7 +305,10 @@ def test_config_opens_the_new_settings_window(make_app):
     assert Path(cmd[0]).name.lower() == "pythonw.exe" and cmd[1].endswith("settings_window.py")
     args = dict(zip(cmd[2::2], cmd[3::2]))
     assert args == {"--config": str(app.files.config), "--events": str(app.files.events),
-                    "--db": str(app.files.db), "--dashboard": str(app.files.dashboard)}
+                    "--db": str(app.files.db), "--dashboard": str(app.files.dashboard),
+                    "--study-state": str(app.files.study_state),
+                    "--request": str(app.files.blocking_request),
+                    "--result": str(app.files.blocking_result)}
     assert app.guis == []  # no se abrió la de Tk
 
 
@@ -375,3 +389,335 @@ def test_second_copy_is_refused():
     finally:
         if first is not None:
             ctypes.windll.kernel32.CloseHandle(first)
+
+
+
+def test_shortcut_launch_with_the_app_running_says_so(monkeypatch):
+    """Doble clic en el acceso directo con la app ya abierta: un aviso, no silencio."""
+    shown = []
+    monkeypatch.setattr(main, "acquire_single_instance", lambda: None)
+    monkeypatch.setattr(main, "already_running_notice", lambda: shown.append(True))
+    monkeypatch.setattr(main, "setup_logging", lambda: None)
+    monkeypatch.setattr(main, "install_excepthooks", lambda: None)
+    monkeypatch.setattr(main.sys, "argv", ["main.py"])
+    assert main.main() == 1 and shown == []  # arranque con Windows o run.bat: solo al log
+    monkeypatch.setattr(main.sys, "argv", ["main.py", "--shortcut"])
+    assert main.main() == 1 and shown == [True]
+
+
+def test_desktop_shortcut_points_to_the_app(tmp_path):
+    import subprocess
+
+    import install_startup
+
+    link = tmp_path / "Spotify Coordinator.lnk"
+    install_startup.create(link, shortcut_flag=True)
+    script = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:SC_LINK);"
+              "$s.TargetPath;$s.Arguments;$s.WorkingDirectory;$s.IconLocation")
+    out = subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True,
+                         text=True, env=dict(os.environ, SC_LINK=str(link)), check=True)
+    target, args, folder, icon = out.stdout.strip().splitlines()
+    assert Path(target).name.lower() == "pythonw.exe"
+    assert args == f'"{install_startup.HERE / "main.py"}" --shortcut'
+    assert Path(folder) == install_startup.HERE
+    assert icon == f"{install_startup.ICON},0" and install_startup.ICON.exists()
+
+# ---- v2.0: una sesión de estudio entera ---------------------------------------------------------
+def study_config_text():
+    data = json.loads(base_config())
+    data["study"] = {"enabled": True, "subjects": {"Desarrollo con IA": ["Agentes"]}}
+    data["goals"] = {"daily_minutes": 20}
+    return json.dumps(data)
+
+
+def test_study_session_end_to_end(make_app, monkeypatch):
+    import study_dialogs
+    from study_stats import session_records
+
+    asked, reminders, summaries = [], [], []
+
+    def fake_ask(root, name, subjects, default, timeout, done, theme):
+        asked.append((name, subjects, default))
+        done(("Desarrollo con IA", "Agentes"), False)
+
+    def fake_reminder(root, reminder, done, theme, corner):
+        reminders.append((reminder.kind, corner))
+        done("done")
+        return SimpleNamespace(win=SimpleNamespace(winfo_exists=lambda: False))
+
+    monkeypatch.setattr(study_dialogs, "ask_subject", fake_ask)
+    monkeypatch.setattr(study_dialogs, "show_reminder", fake_reminder)
+    monkeypatch.setattr(study_dialogs, "show_summary",
+                        lambda root, summary, theme, corner, on_dashboard: summaries.append(summary))
+    monkeypatch.setattr(main.platforms, "window_titles", lambda exes: [])  # no mirar tus ventanas
+    app = make_app(study_config_text())
+    app.smtc.add_session("Spotify.exe", PAUSED)
+    chrome = app.smtc.add_session("chrome.exe", PAUSED, title="Clase 4: agentes",
+                                  artist="The Big School")
+    app.start()
+    wait_for(lambda: app.tray._shown and app.tray._shown[0] is TrayStatus.IDLE,
+             what="el icono gris (estudio activado, sin sesión)")
+
+    chrome.set_status(PLAYING)  # la clase empieza: se detecta y se pregunta la asignatura
+    wait_for(lambda: asked, timeout=15, what="la pregunta de la asignatura")
+    assert asked[0][0] == "The Big School"
+    wait_for(lambda: app.tray._shown[0] is TrayStatus.ACTIVE, what="el icono verde (estudiando)")
+
+    app.offset[0] += 21 * 60  # 21 minutos de clase: recordatorio de la vista
+    wait_for(lambda: reminders, timeout=10, what="el recordatorio")
+    assert reminders[0] == ("eye", "top_left")  # enfrente del botón (arriba a la derecha)
+
+    app.menu("Terminar sesión (Desarrollo con IA · 21 min)")
+    wait_for(lambda: summaries, what="el resumen")
+    summary = summaries[0]
+    assert (summary.subject, summary.topic, summary.platform) == (
+        "Desarrollo con IA", "Agentes", "thebigschool")
+    assert summary.breaks_done == 1 and summary.minutes >= 20
+    assert "Primer paso" in summary.new_achievements
+    titles = [t for t, _ in app.notices]
+    assert "🎓 Logro: Primer paso" in titles and "🎯 Objetivo del día cumplido" in titles
+    (record,) = session_records(main_stats_events(app))
+    assert record.subject == "Desarrollo con IA" and record.trigger == "auto"  # empezó sola
+    wait_for(lambda: app.tray._shown[0] is TrayStatus.IDLE)
+
+
+def main_stats_events(app):
+    from statistics_manager import StatisticsManager
+
+    return StatisticsManager(app.files.events, app.files.db).read_events()
+
+
+def test_a_broken_study_assistant_does_not_stop_spotify(make_app, monkeypatch):
+    """22.3: un fallo inesperado del asistente va al log (una vez) con un aviso, y la app sigue
+    pausando y reanudando Spotify."""
+    def broken(*args):
+        raise RuntimeError("detector roto")
+
+    monkeypatch.setattr(main.platforms, "detect", broken)
+    app = make_app(study_config_text())
+    app.expect_error("Error en el asistente de estudio")
+    spotify = app.smtc.add_session("Spotify.exe", PLAYING, title="Canción", artist="Grupo")
+    chrome = app.smtc.add_session("chrome.exe", PAUSED)
+    app.start()
+    wait_for(lambda: "detector roto" in app.caplog.text, timeout=15, what="el fallo en el log")
+    chrome.set_status(PLAYING)
+    wait_for(lambda: spotify.status == PAUSED, what="que Spotify se pause igualmente")
+    chrome.set_status(PAUSED)
+    app.harness.wait_shown(timeout=5)
+    app.harness.click("main")
+    wait_for(lambda: spotify.status == PLAYING, what="que Spotify reanude")
+    time.sleep(6)  # otra vuelta de detección con el mismo fallo: no se repite
+    failures = [r for r in app.caplog.records if "Error en el asistente" in r.getMessage()]
+    assert len(failures) == 1 and failures[0].exc_info is not None  # con su traza
+    assert [t for t, _ in app.notices].count("Asistente de estudio") == 1
+
+
+# ---- 24.2-24.5: el asistente de estudio en la app entera ------------------------------------------
+def study_config_with(**sections):
+    data = json.loads(study_config_text())
+    data.update(sections)
+    return json.dumps(data)
+
+
+def ten_oclock_offset():
+    """Segundos que hay que adelantar el reloj de main para que sean las 10:00 (hoy o mañana):
+    así una sesión de 21 minutos nunca cruza la medianoche, y el reloj solo va hacia delante."""
+    from datetime import datetime, timedelta
+
+    now = datetime.now()
+    target = now.replace(hour=10, minute=0, second=0, microsecond=0)
+    if target <= now:
+        target += timedelta(days=1)
+    return target.timestamp() - now.timestamp()
+
+
+def ping_copy(tmp_path):
+    """Una copia de ping.exe con un nombre único, y cómo lanzarla (sin ventana, 60 s)."""
+    import shutil
+    import subprocess
+    import uuid
+
+    import distraction_blocker
+
+    exe = tmp_path / f"fsa_e2e_{uuid.uuid4().hex[:8]}.exe"
+    shutil.copy(r"C:\Windows\System32\PING.EXE", exe)
+    return exe, lambda: subprocess.Popen([str(exe), "-n", "60", "127.0.0.1"],
+                                         stdout=subprocess.DEVNULL,
+                                         creationflags=distraction_blocker.CREATE_NO_WINDOW)
+
+
+def menu_texts(app):
+    return [i.text(i) if callable(i.text) else i.text for i in app.tray._icon.menu.items]
+
+
+def end_session_from_tray(app, text):
+    """«Terminar sesión (…)» en cuanto la bandeja muestre ese texto (se refresca al momento
+    siguiente de adelantar el reloj)."""
+    wait_for(lambda: text in menu_texts(app), what=f"«{text}» en la bandeja")
+    app.menu(text)
+
+
+def test_manual_session_from_the_tray_blocks_a_real_app(make_app, monkeypatch, tmp_path):
+    """24.2: sesión manual desde la bandeja; una app real de la lista se cierra solo durante la
+    sesión."""
+    import study_dialogs
+    from study_stats import session_records
+
+    summaries = []
+    monkeypatch.setattr(study_dialogs, "show_summary",
+                        lambda root, summary, theme, corner, on_dashboard: summaries.append(summary))
+    exe, launch = ping_copy(tmp_path)
+    app = make_app(study_config_with(
+        blocking={"enabled": True, "apps": [exe.name], "check_seconds": 1},
+        wellness={"enabled": False}))
+    app.smtc.add_session("Spotify.exe", PAUSED)
+    app.start()
+    wait_for(lambda: app.tray._shown[0] is TrayStatus.IDLE, what="el icono gris")
+    before = launch()
+    try:
+        time.sleep(1.5)
+        assert before.poll() is None  # sin sesión no se cierra nada
+        app.menu("Empezar sesión de estudio", "Desarrollo con IA", "Agentes")
+        wait_for(lambda: app.tray._shown[0] is TrayStatus.ACTIVE, what="el icono verde")
+        wait_for(lambda: before.poll() is not None, timeout=5, what="que se cierre la app bloqueada")
+        wait_for(lambda: any(t == "App bloqueada" and exe.name.lower() in m for t, m in app.notices),
+                 what="el aviso de app bloqueada")
+        end_session_from_tray(app, "Terminar sesión (Desarrollo con IA · 1 min)")
+        wait_for(lambda: summaries, what="el resumen")
+        assert summaries[0].app_distractions == 1 and summaries[0].topic == "Agentes"
+        after = launch()  # sin sesión otra vez: ya no se bloquea
+        time.sleep(2.5)
+        assert after.poll() is None
+        after.kill()
+    finally:
+        if before.poll() is None:
+            before.kill()
+    events = main_stats_events(app)
+    (record,) = session_records(events)
+    assert record.trigger == "manual" and record.app_distractions == 1
+    targets = [e.metadata["target"] for e in events if e.event_type.value == "distraction_blocked"]
+    assert targets == [exe.name.lower()]
+
+
+def test_reminder_snooze_and_do_not_disturb(make_app, monkeypatch):
+    """24.3: el recordatorio sale a su hora, «Luego» lo pospone, y con No molestar espera."""
+    import study_dialogs
+
+    shown = []
+
+    def fake_reminder(root, reminder, done, theme, corner):
+        shown.append((reminder.kind, done))
+        return SimpleNamespace(win=SimpleNamespace(winfo_exists=lambda: False))
+
+    monkeypatch.setattr(study_dialogs, "show_reminder", fake_reminder)
+    monkeypatch.setattr(study_dialogs, "show_summary", lambda *a, **kw: None)
+    app = make_app(study_config_with(wellness={"posture_enabled": False,
+                                               "hydration_enabled": False}))
+    app.smtc.add_session("Spotify.exe", PAUSED)
+    app.start()
+    app.menu("Empezar sesión de estudio", "Desarrollo con IA", "Sin tema")
+    wait_for(lambda: app.tray._shown[0] is TrayStatus.ACTIVE)
+
+    app.offset[0] += 20 * 60 + 5  # 20 min: vista
+    wait_for(lambda: shown, timeout=5, what="el recordatorio de la vista")
+    assert shown[0][0] == "eye"
+    wait_for(lambda: app.tray._shown[0] is TrayStatus.PAUSED, what="amarillo con el aviso")
+    shown.pop()[1]("snoozed")  # «Luego»: vuelve en 5 minutos
+    wait_for(lambda: app.tray._shown[0] is TrayStatus.ACTIVE)
+    app.offset[0] += 4 * 60
+    time.sleep(1)
+    assert shown == []
+    app.offset[0] += 65
+    wait_for(lambda: shown, timeout=5, what="el recordatorio pospuesto")
+    shown.pop()[1]("done")
+
+    app.menu("No molestar", "Hasta que termine el vídeo")  # los recordatorios esperan
+    app.offset[0] += 21 * 60
+    time.sleep(1.5)
+    assert shown == []
+    app.menu("Reanudar ahora")
+    wait_for(lambda: shown, timeout=5, what="el recordatorio tras No molestar")
+    shown.pop()[1]("done")
+    outcomes = lambda: [e.metadata["outcome"] for e in main_stats_events(app)  # noqa: E731
+                        if e.event_type.value == "break_reminder_answered"]
+    wait_for(lambda: outcomes() == ["snoozed", "done", "done"], timeout=15,
+             what="las tres respuestas en events.json")
+
+
+def test_achievements_streak_and_goal_over_three_days(make_app, monkeypatch):
+    """24.4: tres días seguidos cumpliendo el objetivo (reloj adelantado): logros, racha y
+    objetivo en los avisos, la bandeja y el dashboard."""
+    import study_dialogs
+
+    monkeypatch.setattr(study_dialogs, "show_summary", lambda *a, **kw: None)
+    app = make_app(study_config_with(goals={"daily_minutes": 20, "streak_minimum_minutes": 15},
+                                     wellness={"enabled": False}))
+    app.offset[0] = ten_oclock_offset()
+    app.smtc.add_session("Spotify.exe", PAUSED)
+    app.start()
+    for day in range(3):
+        if day:
+            app.offset[0] += 24 * 3600 - 21 * 60  # al día siguiente, a las 10:00
+        app.menu("Empezar sesión de estudio", "Desarrollo con IA", "Agentes")
+        wait_for(lambda: app.tray._shown[0] is TrayStatus.ACTIVE)
+        app.offset[0] += 21 * 60
+        wait_for(lambda: sum(t == "🎯 Objetivo del día cumplido" for t, _ in app.notices) == day + 1,
+                 timeout=5, what=f"el objetivo del día {day + 1}")
+        end_session_from_tray(app, "Terminar sesión (Desarrollo con IA · 21 min)")
+        wait_for(lambda: app.tray._shown[0] is TrayStatus.IDLE)
+    titles = [t for t, _ in app.notices]
+    for achievement in ("🎓 Logro: Primer paso", "✅ Logro: Objetivo cumplido",
+                        "🔥 Logro: En marcha"):
+        assert titles.count(achievement) == 1, achievement
+    texts = menu_texts(app)
+    assert "Racha: 3 días 🔥" in texts and "Hoy: 21/20 min (100 %)" in texts, texts
+
+    app.menu("Estadísticas…")
+    wait_for(lambda: app.opened, what="el dashboard")
+    html = app.files.dashboard.read_text(encoding="utf-8")
+    start = html.index("const DATA = ") + len("const DATA = ")
+    study = json.loads(html[start:html.index(";\n", start)])["study"]
+    # (el dashboard calcula «hoy» con la fecha real, y el test adelantó días: la racha se mira
+    # en la bandeja; aquí, que estén las sesiones y los logros)
+    assert study["ranges"]["90"]["summary"]["sessions"] == 3
+    unlocked = {a["id"] for a in study["achievements"] if a["unlocked_at"]}
+    assert {"first_session", "goal_first", "streak_3"} <= unlocked
+
+
+def test_session_survives_an_app_crash(make_app, monkeypatch):
+    """24.5: la app se cierra de golpe con una sesión en marcha; al volver a abrirla se guarda
+    lo estudiado (sin el tiempo que estuvo cerrada) y se ofrece continuar."""
+    import study_dialogs
+    from study_coordinator import StudyCoordinator
+    from study_stats import session_records
+
+    resumed = []
+    monkeypatch.setattr(study_dialogs, "show_summary", lambda *a, **kw: None)
+    monkeypatch.setattr(study_dialogs, "ask_resume",
+                        lambda root, session, done, theme: (resumed.append(session), done(True)))
+    config_text = study_config_with(wellness={"enabled": False})
+    first = make_app(config_text)
+    first.smtc.add_session("Spotify.exe", PAUSED)
+    first.start()
+    first.menu("Empezar sesión de estudio", "Desarrollo con IA", "Agentes")
+    wait_for(lambda: first.tray._shown[0] is TrayStatus.ACTIVE)
+    first.offset[0] += 10 * 60
+    time.sleep(1)  # unas vueltas: la sesión queda guardada en study_state.json
+    with monkeypatch.context() as crash:  # «se cierra de golpe»: sin cerrar la sesión
+        crash.setattr(StudyCoordinator, "shutdown", lambda self: None)
+        first.stop()
+    assert json.loads(first.files.study_state.read_text(encoding="utf-8"))["active"]
+
+    second = make_app(config_text)
+    second.offset[0] = first.offset[0] + 3600  # se vuelve a abrir una hora después
+    second.smtc.add_session("Spotify.exe", PAUSED)
+    second.caplog.clear()  # start() espera su «Vigilando…», no el de la primera
+    second.start()
+    wait_for(lambda: resumed, what="la pregunta de continuar")
+    assert (resumed[0].subject, resumed[0].topic) == ("Desarrollo con IA", "Agentes")
+    wait_for(lambda: second.tray._shown[0] is TrayStatus.ACTIVE, what="la sesión continuada")
+    (recovered,) = session_records(main_stats_events(second))
+    assert recovered.trigger == "recovered" and 9 <= recovered.minutes <= 11  # sin la hora perdida
+    second.offset[0] += 5 * 60
+    end_session_from_tray(second, "Terminar sesión (Desarrollo con IA · 5 min)")
+    wait_for(lambda: len(session_records(main_stats_events(second))) == 2, what="la sesión nueva")
