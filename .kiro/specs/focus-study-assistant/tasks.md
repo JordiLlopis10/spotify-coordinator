@@ -345,17 +345,24 @@ real; donde el diseño y este plan difieran, manda este plan.
 
 ### Fase 9 — Idiomas
 
-- [ ] 26. Español e inglés
-  - [ ] 26.1 `i18n.py` con los textos en `locales/es.json` y `locales/en.json`; idioma de
+- [x] 26. Español e inglés
+  - [x] 26.1 `i18n.py` con los textos en `locales/es.json` y `locales/en.json`; idioma de
     Windows en el primer arranque; ajuste `language` en la configuración
-  - [ ] 26.2 Pasar a claves los textos de la bandeja, los diálogos, el botón, la ventana de
+  - [x] 26.2 Pasar a claves los textos de la bandeja, los diálogos, el botón, la ventana de
     configuración y el dashboard
-  - [ ] 26.3 Fechas y números con el formato del idioma; README en inglés
+  - [x] 26.3 Fechas y números con el formato del idioma; README en inglés
     - _Requisitos: 20.1–20.6_
+    - _Nota (adaptación): como gettext, la clave es el propio texto en español, así que no hay
+      `es.json` (sería idéntico) y un texto sin traducir sale en español. `locales/en.json` tiene
+      los 600 textos; `tests/test_i18n.py` comprueba que no falte ni sobre ninguno y que los
+      huecos `{...}` coincidan. `ui.language` = auto/es/en (auto = el idioma de Windows, se
+      decide en cada arranque); se cambia en caliente. Documentación: README.en.md y GUIDE.md._
 
-- [ ] 27. Punto de control final
+- [x] 27. Punto de control final
   - Todos los tests (v1 + v2) pasan, cobertura ≥ 94 %, rendimiento medido, privacidad
     comprobada, documentación al día.
+  - _Hecho el 03/11/2026: 810 tests, cobertura 94 %, rendimiento de la tarea 23, privacidad de la
+    tarea 21 (con los módulos nuevos), README/GUIA en español y en inglés._
 
 ## Notes
 

@@ -26,6 +26,8 @@ from dnd_dialogs import ASK as DND_ASK
 from dnd_dialogs import PRESETS as DND_PRESETS
 from dnd_manager import DoNotDisturbManager
 from dnd_state import TIMED_DURATIONS, DoNotDisturbMode, DoNotDisturbState
+from config import UNCATEGORIZED
+from i18n import _, plural
 
 log = logging.getLogger("tray")
 
@@ -109,6 +111,11 @@ def make_app_icon(size: int = 256) -> Image.Image:
     return img.resize((size, size), Image.LANCZOS)
 
 
+def tr(text: str) -> Callable[[Any], str]:
+    """Texto de un elemento del menú, traducido cada vez que se muestra."""
+    return lambda _item: _(text)
+
+
 def format_minutes(minutes: int) -> str:
     """45 -> "45 min", 60 -> "1 h", 80 -> "1 h 20 min"."""
     hours, mins = divmod(minutes, 60)
@@ -120,40 +127,43 @@ def format_minutes(minutes: int) -> str:
 def dnd_duration_text(state: DoNotDisturbState) -> str:
     """Cómo se activó: "Durante 30 min", "Hasta las 15:30", "Hasta que termine el vídeo"."""
     if state.mode is DoNotDisturbMode.SESSION:
-        return "Hasta que termine el vídeo"
+        return _("Hasta que termine el vídeo")
     if state.mode is DoNotDisturbMode.UNTIL_TIME:
-        return f"Hasta las {state.target_time}"
+        return _("Hasta las {time}").format(time=state.target_time)
     minutes = state.minutes or int(TIMED_DURATIONS.get(state.mode, 0) // 60)
-    return f"Durante {format_minutes(minutes)}"
+    return _("Durante {duration}").format(duration=format_minutes(minutes))
 
 
 def status_text(state: DoNotDisturbState | None, error: str | None, now: float) -> str:
     """Texto de estado para tooltip y "Estado" del menú."""
     if error:
-        return f"Error: {error}"
+        return _("Error: {error}").format(error=error)
     if state is None:
-        return "Activo"
+        return _("Activo")
     if state.mode is DoNotDisturbMode.SESSION:
-        return "En pausa hasta que termine el vídeo"
+        return _("En pausa hasta que termine el vídeo")
     if state.mode is DoNotDisturbMode.UNTIL_TIME:
-        return f"En pausa hasta las {state.target_time}"
+        return _("En pausa hasta las {time}").format(time=state.target_time)
     remaining = math.ceil(max(0.0, (state.expires_at or now) - now) / 60)
-    return f"En pausa (quedan {format_minutes(max(remaining, 1))})"
+    return _("En pausa (quedan {duration})").format(duration=format_minutes(max(remaining, 1)))
 
 
 def study_text(study: Any) -> str:
     """Resumen de estudio para el tooltip ("" sin estudio activado)."""
     if study is None or not study.enabled:
         return ""
-    goal = (f"hoy {study.today_minutes:.0f}/{study.daily_goal} min" if study.daily_goal
-            else f"hoy {format_minutes(round(study.today_minutes))}" if study.today_minutes >= 1
-            else "")
+    goal = (_("hoy {done}/{goal} min").format(done=round(study.today_minutes), goal=study.daily_goal)
+            if study.daily_goal
+            else _("hoy {duration}").format(duration=format_minutes(round(study.today_minutes)))
+            if study.today_minutes >= 1 else "")
     parts = []
     if study.active:
-        name = study.subject + (f" ({study.topic})" if study.topic else "")
-        parts += [f"Estudiando {name}", format_minutes(max(1, round(study.minutes))),
-                  f"enfoque {study.focus_score:.0f}"]
-    parts += [p for p in (goal, f"racha {study.streak}" if study.streak else "") if p]
+        name = _(study.subject) + (f" ({study.topic})" if study.topic else "")
+        parts += [_("Estudiando {subject}").format(subject=name),
+                  format_minutes(max(1, round(study.minutes))),
+                  _("enfoque {score}").format(score=round(study.focus_score))]
+    streak = _("racha {days}").format(days=study.streak) if study.streak else ""
+    parts += [p for p in (goal, streak) if p]
     return " · ".join(parts)
 
 
@@ -187,13 +197,13 @@ def transition_notice(old: tuple[TrayStatus, DoNotDisturbState | None],
     """(título, mensaje) de la notificación para un cambio de estado, o None."""
     (old_status, old_state), (new_status, new_state) = old, new
     if new_status is TrayStatus.ERROR:
-        return ("Error", error or "") if old_status is not TrayStatus.ERROR else None
+        return (_("Error"), error or "") if old_status is not TrayStatus.ERROR else None
     if new_state is not None and new_state != old_state:
-        return "No molestar activado", dnd_duration_text(new_state)
+        return _("No molestar activado"), dnd_duration_text(new_state)
     if old_state is not None and new_state is None:  # (no al responder un recordatorio)
-        return "Vigilancia reanudada", "El botón vuelve a aparecer al pausar el vídeo."
+        return _("Vigilancia reanudada"), _("El botón vuelve a aparecer al pausar el vídeo.")
     if old_status is TrayStatus.ERROR:
-        return "Funcionando de nuevo", "Vigilancia activa."
+        return _("Funcionando de nuevo"), _("Vigilancia activa.")
     return None
 
 
@@ -396,25 +406,26 @@ class SystemTrayIcon:
 
     # ---- menú -----------------------------------------------------------
     def build_menu(self) -> pystray.Menu:
+        """Los textos son funciones: se traducen al mostrar el menú (el idioma puede cambiar)."""
         item, sep = pystray.MenuItem, pystray.Menu.SEPARATOR
         paused = lambda _item: self._current()[1] is not None  # noqa: E731
-        dnd_items = [item(text, self._enable(mode)) for text, mode in DND_PRESETS]
+        dnd_items = [item(tr(text), self._enable(mode)) for text, mode in DND_PRESETS]
         if self._ask_dnd is not None:
-            dnd_items += [item(text, self._ask(mode)) for text, mode in DND_ASK]
+            dnd_items += [item(tr(text), self._ask(mode)) for text, mode in DND_ASK]
         return pystray.Menu(
-            item(lambda _item: f"Estado: {status_text(*self._status_args())}",
+            item(lambda _item: _("Estado: {status}").format(status=status_text(*self._status_args())),
                  self._show_status, default=True),
             sep,
-            item("Reanudar ahora", self._resume, visible=paused),
+            item(tr("Reanudar ahora"), self._resume, visible=paused),
             *self._study_items(),
-            item("No molestar", pystray.Menu(*dnd_items)),
+            item(tr("No molestar"), pystray.Menu(*dnd_items)),
             sep,
-            item(lambda _item: "Configuración…" + (f"\t{self.config_shortcut}"
-                                                    if self.config_shortcut else ""),
+            item(lambda _item: _("Configuración…") + (f"\t{self.config_shortcut}"
+                                                       if self.config_shortcut else ""),
                  lambda: self._on_config()),
-            item("Estadísticas…", lambda: self._on_stats()),  # abre el dashboard
+            item(tr("Estadísticas…"), lambda: self._on_stats()),  # abre el dashboard
             sep,
-            item("Salir", lambda: self._on_exit()),
+            item(tr("Salir"), lambda: self._on_exit()),
         )
 
     def _study_items(self) -> list[pystray.MenuItem]:
@@ -434,31 +445,34 @@ class SystemTrayIcon:
             for name, topics in (study.subjects if study else ()):
                 if topics:
                     yield item(name, pystray.Menu(
-                        item("Sin tema", start(name, "")),
+                        item(tr("Sin tema"), start(name, "")),
                         *(item(topic, start(name, topic)) for topic in topics)))
                 else:
                     yield item(name, start(name, ""))
-            yield item("Sin categoría", start("", ""))
+            yield item(tr(UNCATEGORIZED), start("", ""))
 
         def end_text(_i) -> str:
             s = self._study()
-            return f"Terminar sesión ({s.subject} · {format_minutes(max(1, round(s.minutes)))})"
+            return _("Terminar sesión ({subject} · {duration})").format(
+                subject=_(s.subject), duration=format_minutes(max(1, round(s.minutes))))
 
         def today_text(_i) -> str:
             s = self._study()
             if s.daily_goal:
                 pct = min(100, round(100 * s.today_minutes / s.daily_goal))
-                return f"Hoy: {s.today_minutes:.0f}/{s.daily_goal} min ({pct} %)"
-            return f"Hoy: {format_minutes(round(s.today_minutes))}" if s.today_minutes >= 1 \
-                else "Hoy: aún sin estudiar"
+                return _("Hoy: {done}/{goal} min ({pct} %)").format(
+                    done=round(s.today_minutes), goal=s.daily_goal, pct=pct)
+            if s.today_minutes >= 1:
+                return _("Hoy: {duration}").format(duration=format_minutes(round(s.today_minutes)))
+            return _("Hoy: aún sin estudiar")
 
         def streak_text(_i) -> str:
             days = self._study().streak
-            return f"Racha: {days} {'día' if days == 1 else 'días'} 🔥" if days else "Racha: 0 días"
+            return plural(days, "Racha: {n} día 🔥", "Racha: {n} días 🔥") if days else _("Racha: 0 días")
 
         return [
             sep,
-            item("Empezar sesión de estudio", pystray.Menu(subjects), visible=idle),
+            item(tr("Empezar sesión de estudio"), pystray.Menu(subjects), visible=idle),
             item(end_text, lambda: self._on_end_study and self._on_end_study(), visible=studying),
             item(today_text, None, enabled=False, visible=enabled),
             item(streak_text, None, enabled=False, visible=enabled),

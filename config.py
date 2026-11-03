@@ -15,6 +15,8 @@ from pathlib import Path
 from typing import Any
 
 from hotkeys import normalize_hotkey
+from i18n import SETTINGS as LANGUAGES
+from i18n import N_, _
 from storage import atomic_write_text, read_text_retrying
 
 log = logging.getLogger("config")
@@ -31,7 +33,8 @@ MAX_DURATION_MS = 2000
 MAX_APP_ID = 256        # los app id reales rondan los 50 caracteres
 MAX_BUTTON_TEXT = 60
 MAX_NAME = 60           # asignaturas, temas y palabras clave de plataformas
-UNCATEGORIZED = "Sin categoría"
+DEFAULT_BUTTON_TEXT = N_("▶ Reanudar Spotify")
+UNCATEGORIZED = N_("Sin categoría")  # dato guardado en español; se traduce al mostrarlo
 # (mínimo, máximo) de los ajustes numéricos de la v2.0, compartidos con la ventana
 LIMITS = {
     "prompt_timeout_seconds": (5, 300),
@@ -152,6 +155,7 @@ class UISettings:
     button_position: str = "bottom_left"  # uno de BUTTON_POSITIONS
     animation: AnimationSettings = field(default_factory=AnimationSettings)
     theme: str = "dark"                   # uno de THEMES
+    language: str = "auto"                # "auto" (el de Windows), "es" o "en"
 
     @classmethod
     def from_dict(cls, raw: Any) -> UISettings:
@@ -161,6 +165,7 @@ class UISettings:
             return cls()
         _check_choice(values, "button_position", where, BUTTON_POSITIONS, str.lower)
         _check_choice(values, "theme", where, THEMES, str.lower)
+        _check_choice(values, "language", where, LANGUAGES, str.lower)
         if "animation" in values:
             values["animation"] = AnimationSettings.from_dict(values["animation"])
         return cls(**values)
@@ -335,7 +340,7 @@ class Config:
     poll_seconds: float = 1.0
     video_apps: tuple[str, ...] = field(default=("chrome", "msedge", "firefox"))
     spotify_app: str = "spotify"
-    button_text: str = "▶ Reanudar Spotify"
+    button_text: str = DEFAULT_BUTTON_TEXT  # el de por defecto se muestra traducido
     ui: UISettings = field(default_factory=UISettings)
     statistics: StatisticsSettings = field(default_factory=StatisticsSettings)
     system_tray: bool = True
@@ -442,7 +447,7 @@ def load_config_or_recover(path: Path = CONFIG_PATH) -> tuple[Config, str | None
         if not isinstance(raw, dict):
             raise ValueError("el contenido no es un objeto JSON {...}")
     except ValueError as exc:
-        where = (f" (línea {exc.lineno}, columna {exc.colno})"
+        where = (_(" (línea {line}, columna {column})").format(line=exc.lineno, column=exc.colno)
                  if isinstance(exc, json.JSONDecodeError) else "")
         log.error("%s dañado%s: %s", path.name, where, exc)
         backup = path.with_name(path.name + ".bak")
@@ -451,12 +456,14 @@ def load_config_or_recover(path: Path = CONFIG_PATH) -> tuple[Config, str | None
             save_config(Config(), path)
         except OSError as write_exc:
             log.error("No se pudo reparar %s: %s", path.name, write_exc)
-            return Config(), (f"{path.name} está dañado{where} y no se pudo reparar "
-                              f"({write_exc}). Se usan los valores por defecto.")
+            return Config(), _("{file} está dañado{where} y no se pudo reparar ({error}). Se "
+                               "usan los valores por defecto.").format(
+                file=path.name, where=where, error=write_exc)
         log.warning("Copia del dañado en %s; %s nuevo con valores por defecto",
                     backup.name, path.name)
-        return Config(), (f"{path.name} estaba dañado{where}.\n\nSe ha guardado una copia en "
-                          f"{backup.name} y se ha creado uno nuevo con los valores por defecto.")
+        return Config(), _("{file} estaba dañado{where}.\n\nSe ha guardado una copia en {backup} "
+                           "y se ha creado uno nuevo con los valores por defecto.").format(
+            file=path.name, where=where, backup=backup.name)
     return Config.from_dict(raw), None
 
 

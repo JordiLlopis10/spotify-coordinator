@@ -31,9 +31,11 @@ from app_identity import app_icon, use_app_identity
 from config import (CONFIG_PATH, HOTKEY_DND_MODES, LIMITS, LOG_LEVELS, MAX_BUTTON_TEXT,
                     MAX_DURATION_MS, MIN_DURATION_MS, Config, clean_exe, load_config,
                     save_config)
-from config_gui import (ANIMATION_LABELS, DND_MODE_LABELS, LABELS, POSITION_LABELS, THEME_LABELS,
-                        config_from_form, describe_write_error, form_from_config)
+from config_gui import (ANIMATION_LABELS, DND_MODE_LABELS, LABELS, LANGUAGE_LABELS,
+                        POSITION_LABELS, THEME_LABELS, config_from_form, describe_write_error,
+                        form_from_config)
 from hotkeys import format_hotkey, normalize_hotkey
+from i18n import N_, _, page_strings, set_language
 from gamification import ACHIEVEMENTS, streak, unlocked
 from statistics_manager import DB_PATH, EVENTS_PATH, StatisticsManager
 from study_session import STATE_PATH
@@ -41,7 +43,7 @@ from study_stats import STUDY_EVENTS, aggregate_study, export_study_csv, history
 
 log = logging.getLogger("settings")
 
-TITLE = "Configuración · Spotify Coordinator"
+TITLE = N_("Configuración · Spotify Coordinator")
 PAGE = Path(__file__).with_name("settings.html")
 DASHBOARD_FILE = Path(__file__).with_name("estadisticas.html")
 LOG_FILE = Path(__file__).with_name("settings_window.log")
@@ -87,19 +89,26 @@ class SettingsApi:
 
     # ---- formulario -------------------------------------------------------
     def load(self) -> dict[str, Any]:
+        """Lo que necesita la página. También al cambiar de idioma: la página vuelve a pedirlo."""
         cfg = load_config(self._config_path)
+        set_language(cfg.ui.language)
         log.info("Página cargada")  # la página ya corre su JavaScript
+
+        def options(labels: dict[str, str]) -> list[tuple[str, str]]:
+            return [(value, _(text)) for value, text in labels.items()]
         return {
             "form": form_from_config(cfg),
             "defaults": form_from_config(Config()),
-            "labels": LABELS,
+            "labels": {key: _(text) for key, text in LABELS.items()},
             "options": {
-                "animation_type": list(ANIMATION_LABELS.items()),
-                "button_position": list(POSITION_LABELS.items()),
-                "theme": list(THEME_LABELS.items()),
-                "hotkey_dnd_mode": [(m, DND_MODE_LABELS[m]) for m in HOTKEY_DND_MODES],
+                "animation_type": options(ANIMATION_LABELS),
+                "button_position": options(POSITION_LABELS),
+                "theme": options(THEME_LABELS),
+                "language": options(LANGUAGE_LABELS),
+                "hotkey_dnd_mode": [(m, _(DND_MODE_LABELS[m])) for m in HOTKEY_DND_MODES],
                 "log_level": [(level, level.capitalize()) for level in LOG_LEVELS],
             },
+            "i18n": page_strings(),
             "limits": {"duration_ms": [MIN_DURATION_MS, MAX_DURATION_MS],
                        "button_text": MAX_BUTTON_TEXT, **{k: list(v) for k, v in LIMITS.items()}},
             "hotkeys": self._hotkey_texts(cfg),
@@ -159,7 +168,7 @@ class SettingsApi:
 
         chosen = self._window.create_file_dialog(
             webview.SAVE_DIALOG, save_filename=f"estadisticas_{date.today():%Y%m%d}.csv",
-            file_types=("CSV (*.csv)", "Todos los archivos (*.*)"))
+            file_types=("CSV (*.csv)", _("Todos los archivos") + " (*.*)"))
         if not chosen:
             return {"ok": False, "cancelled": True}
         path = Path(chosen if isinstance(chosen, str) else chosen[0])
@@ -175,11 +184,12 @@ class SettingsApi:
             if days < 1:
                 raise ValueError
         except (TypeError, ValueError):
-            return {"ok": False, "message": "Escribe un número de días mayor que 0"}
+            return {"ok": False, "message": _("Escribe un número de días mayor que 0")}
         try:
             removed = self._stats().clear_old_events(days)
         except TimeoutError:
-            return {"ok": False, "message": "La app está escribiendo estadísticas; prueba otra vez"}
+            return {"ok": False,
+                    "message": _("La app está escribiendo estadísticas; prueba otra vez")}
         return {"ok": True, "removed": removed}
 
     # ---- v2.0: estudio ---------------------------------------------------------
@@ -204,7 +214,7 @@ class SettingsApi:
         agg = aggregate_study(events)
         s = streak(agg.minutes_by_day(), cfg.goals.streak_minimum_minutes, date.today())
         return {
-            "items": [{"id": a.id, "title": a.title, "description": a.description,
+            "items": [{"id": a.id, "title": _(a.title), "description": _(a.description),
                        "icon": a.icon, "unlocked_at": when.get(a.id)} for a in ACHIEVEMENTS],
             "streak": s.current, "longest": s.longest, "hours": round(history.minutes / 60, 1),
             "sessions": history.sessions,
@@ -219,7 +229,7 @@ class SettingsApi:
         install = bool(install)
         if not distraction_blocker.change_task(install):
             return {"ok": False, "installed": distraction_blocker.task_installed(),
-                    "message": "No se pudo pedir el permiso a Windows"}
+                    "message": _("No se pudo pedir el permiso a Windows")}
         deadline = time.monotonic() + 120
         while time.monotonic() < deadline:
             if distraction_blocker.task_installed() == install:
@@ -227,7 +237,7 @@ class SettingsApi:
             time.sleep(0.5)
         installed = distraction_blocker.task_installed()
         return {"ok": installed == install, "installed": installed,
-                "message": "Windows no confirmó el cambio (¿se canceló el aviso?)"}
+                "message": _("Windows no confirmó el cambio (¿se canceló el aviso?)")}
 
     def list_programs(self) -> dict[str, Any]:
         """Programas para elegir qué bloquear (menú Inicio + abiertos), con nombre e icono. Se
@@ -240,19 +250,19 @@ class SettingsApi:
         import webview
 
         chosen = self._window.create_file_dialog(
-            webview.OPEN_DIALOG, file_types=("Programas (*.exe)",))
+            webview.OPEN_DIALOG, file_types=(_("Programas") + " (*.exe)",))
         if not chosen:
             return {"ok": False, "cancelled": True}
         name = clean_exe(chosen[0] if not isinstance(chosen, str) else chosen)
         return {"ok": name is not None, "name": name or "",
-                "message": "" if name else "No es un programa .exe válido"}
+                "message": "" if name else _("No es un programa .exe válido")}
 
     def export_study_csv(self) -> dict[str, Any]:
         import webview
 
         chosen = self._window.create_file_dialog(
             webview.SAVE_DIALOG, save_filename=f"sesiones_{date.today():%Y%m%d}.csv",
-            file_types=("CSV (*.csv)", "Todos los archivos (*.*)"))
+            file_types=("CSV (*.csv)", _("Todos los archivos") + " (*.*)"))
         if not chosen:
             return {"ok": False, "cancelled": True}
         path = Path(chosen if isinstance(chosen, str) else chosen[0])
@@ -269,7 +279,7 @@ class SettingsApi:
             removed = self._stats().delete_events(STUDY_EVENTS)
             self._study_state_path.unlink(missing_ok=True)
         except (OSError, TimeoutError) as exc:
-            return {"ok": False, "message": f"No se pudo borrar ({exc})"}
+            return {"ok": False, "message": _("No se pudo borrar ({error})").format(error=exc)}
         if distraction_blocker.task_installed() and distraction_blocker.hosts_has_section():
             self._hosts.remove()
         return {"ok": True, "removed": removed}
@@ -279,7 +289,7 @@ class SettingsApi:
 
         chosen = self._window.create_file_dialog(
             webview.SAVE_DIALOG, save_filename="perfil_spotify_coordinator.json",
-            file_types=("Perfil (*.json)",))
+            file_types=(_("Perfil") + " (*.json)",))
         if not chosen:
             return {"ok": False, "cancelled": True}
         path = Path(chosen if isinstance(chosen, str) else chosen[0])
@@ -294,16 +304,16 @@ class SettingsApi:
         import webview
 
         chosen = self._window.create_file_dialog(webview.OPEN_DIALOG,
-                                                 file_types=("Perfil (*.json)",))
+                                                 file_types=(_("Perfil") + " (*.json)",))
         if not chosen:
             return {"ok": False, "cancelled": True}
         path = Path(chosen[0] if not isinstance(chosen, str) else chosen)
         try:
             raw = json.loads(path.read_text(encoding="utf-8-sig"))
         except (OSError, ValueError) as exc:
-            return {"ok": False, "message": f"No es un perfil válido ({exc})"}
+            return {"ok": False, "message": _("No es un perfil válido ({error})").format(error=exc)}
         if not isinstance(raw, dict):
-            return {"ok": False, "message": "No es un perfil válido"}
+            return {"ok": False, "message": _("No es un perfil válido")}
         return {"ok": True, "form": form_from_config(Config.from_dict(raw)), "name": path.name}
 
     # ---- ventana -----------------------------------------------------------
@@ -336,7 +346,7 @@ def find_windows(pids: set[int] | None = None) -> list[int]:
         user32.GetClassNameW(hwnd, cls, 256)
         owner = wintypes.DWORD()
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
-        if (title.value == TITLE and cls.value.startswith("WindowsForms")
+        if (title.value == _(TITLE) and cls.value.startswith("WindowsForms")
                 and (pids is None or owner.value in pids)):
             found.append(hwnd)
         return True
@@ -376,7 +386,7 @@ def run(api: SettingsApi) -> None:
     use_app_identity()
     theme = load_config(api._config_path).ui.theme
     api._window = webview.create_window(
-        TITLE, html=page_html(theme), js_api=api, width=SIZE[0], height=SIZE[1],
+        _(TITLE), html=page_html(theme), js_api=api, width=SIZE[0], height=SIZE[1],
         min_size=MIN_SIZE, background_color=BACKGROUND.get(theme, BACKGROUND["dark"]),
         frameless=True, easy_drag=False)  # barra de título propia (la nativa sale con el color de Windows)
     api._window.events.before_show += lambda: _use_app_icon(api._window)
@@ -393,6 +403,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--request", type=Path, default=distraction_blocker.REQUEST_FILE)
     parser.add_argument("--result", type=Path, default=distraction_blocker.RESULT_FILE)
     args = parser.parse_args(argv)
+    set_language(load_config(args.config).ui.language)  # el título de la ventana ya traducido
     logging.basicConfig(
         level=logging.INFO, filename=LOG_FILE if sys.stderr is None else None, filemode="w",
         encoding="utf-8", format="%(asctime)s %(levelname)-7s %(name)s: %(message)s")

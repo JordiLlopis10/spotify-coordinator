@@ -24,6 +24,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
+from i18n import _, format_number, language, page_strings
 from storage import InterProcessLock, atomic_write_text
 
 log = logging.getLogger("stats")
@@ -241,7 +242,7 @@ def dashboard_range(by_date: dict[str, DayStats], today: date, days: int) -> dic
                    "dismissals": d.dismissals, "timeouts": d.timeouts,
                    "video_hours": round(d.total_active_seconds / 3600, 2)} for d in stats],
         "hours": [sum(d.hourly_shows[h] for d in stats) for h in range(24)],
-        "apps": top + ([["Otras", rest]] if rest else []),
+        "apps": top + ([[_("Otras"), rest]] if rest else []),
     }
 
 
@@ -249,17 +250,18 @@ def format_summary(s: StatsSummary, days: int) -> str:
     """Resumen legible (un dato por línea) para diálogos."""
     hour = f"{s.most_active_hour}:00" if s.most_active_hour is not None else "—"
     return "\n".join([
-        f"Últimos {days} días",
+        _("Últimos {days} días").format(days=days),
         "",
-        f"Botones mostrados: {s.total_button_shows}",
-        f"Aceptados: {s.total_accepts}   Descartados: {s.total_dismissals}   "
-        f"Sin respuesta: {s.total_timeouts}",
-        f"Tasa de aceptación: {s.accept_rate * 100:.0f} %",
-        f"Tiempo medio de decisión: {s.avg_decision_time_seconds:.1f} s",
-        f"Tiempo de vídeo: {s.total_active_time_hours:.1f} h",
-        f"App de vídeo más usada: {s.most_used_video_app or '—'}",
-        f"Hora más activa: {hour}",
-        f"Veces en No molestar: {s.dnd_usage_count}",
+        _("Botones mostrados: {count}").format(count=s.total_button_shows),
+        _("Aceptados: {accepts}   Descartados: {dismissals}   Sin respuesta: {timeouts}").format(
+            accepts=s.total_accepts, dismissals=s.total_dismissals, timeouts=s.total_timeouts),
+        _("Tasa de aceptación: {rate} %").format(rate=round(s.accept_rate * 100)),
+        _("Tiempo medio de decisión: {seconds} s").format(
+            seconds=format_number(s.avg_decision_time_seconds, 1)),
+        _("Tiempo de vídeo: {hours} h").format(hours=format_number(s.total_active_time_hours, 1)),
+        _("App de vídeo más usada: {app}").format(app=s.most_used_video_app or "—"),
+        _("Hora más activa: {hour}").format(hour=hour),
+        _("Veces en No molestar: {count}").format(count=s.dnd_usage_count),
     ])
 
 
@@ -569,7 +571,7 @@ class StatisticsManager:
         """
         output_path = Path(output_path)
         goals = study.goals if study is not None else None
-        key = (output_path.resolve(), days, theme, goals, study is not None,
+        key = (output_path.resolve(), days, theme, goals, study is not None, language(),
                self._events_signature(),
                date.fromtimestamp(self._clock()), DASHBOARD_TEMPLATE.stat().st_mtime_ns)
         if key == self._dashboard_key and output_path.exists():
@@ -582,6 +584,7 @@ class StatisticsManager:
             "default": days,
             "theme": theme,
             "ranges": {str(n): dashboard_range(by_date, today, n) for n in ranges},
+            "i18n": page_strings(),  # idioma, formato de fechas y números, y textos
         }
         data["study"] = self._study_dashboard(today, ranges, study)
         payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
@@ -602,7 +605,7 @@ class StatisticsManager:
         daily_goal = g.daily_minutes if g else 0
         minimum = g.streak_minimum_minutes if g else 30
         weekly = g.weekly_subject_minutes if g else ()
-        when, _ = unlocked(history_items(events), minimum, daily_goal)
+        when, _history = unlocked(history_items(events), minimum, daily_goal)
         study_ranges = {str(n): dashboard_study(events, today, n, daily_goal, minimum, weekly)
                         for n in ranges}
         by_subject = {}  # filtro por asignatura: las del periodo más largo, de más a menos tiempo
@@ -614,7 +617,7 @@ class StatisticsManager:
         return {
             "ranges": study_ranges,
             "subjects": by_subject,
-            "achievements": [{"id": a.id, "title": a.title, "description": a.description,
+            "achievements": [{"id": a.id, "title": _(a.title), "description": _(a.description),
                               "icon": a.icon, "unlocked_at": when.get(a.id)} for a in ACHIEVEMENTS],
         }
 

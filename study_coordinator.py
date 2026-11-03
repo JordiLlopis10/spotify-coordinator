@@ -22,6 +22,7 @@ from config import UNCATEGORIZED, Config
 from distraction_blocker import (AppBlocker, HostsBlocker, HostsResult, blocked_domain_in_title,
                                  hosts_has_section, task_installed)
 from gamification import broken_streak, focus_score, new_achievements, streak, unlocked
+from i18n import _
 from platforms import DESKTOP_MEETINGS, Platform, exe_for_app_id, window_titles
 from statistics_manager import EventType, StatisticsManager
 from study_session import SessionSummary, StudySession, StudySessionManager
@@ -139,7 +140,7 @@ class StudyCoordinator:
         self._records = agg.records
         self._minutes_by_day = agg.minutes_by_day()
         g = self._cfg.goals
-        self._unlocked, _ = unlocked(history_items(events), g.streak_minimum_minutes,
+        self._unlocked, _history = unlocked(history_items(events), g.streak_minimum_minutes,
                                      g.daily_minutes)
         self._goals_done = {str(e.metadata.get("goal")) for e in events
                             if e.event_type is EventType.GOAL_ACHIEVED}
@@ -300,8 +301,9 @@ class StudyCoordinator:
         fresh = new_achievements(before, self._unlocked)
         for achievement in fresh:
             self._stats.log_event(EventType.ACHIEVEMENT_UNLOCKED, {"achievement": achievement.id})
-            self._ui.notify(f"{achievement.icon} Logro: {achievement.title}",
-                            achievement.description)
+            self._ui.notify(_("{icon} Logro: {title}").format(icon=achievement.icon,
+                                                             title=_(achievement.title)),
+                            _(achievement.description))
         self._check_goals(now)
         summary = SessionSummary(
             record.subject, record.topic, record.platform, record.started_at, record.ended_at,
@@ -326,9 +328,9 @@ class StudyCoordinator:
                 self._remove_hosts()
             return
         if not self._task_installed():
-            self._ui.notify("Bloqueo de webs sin activar",
-                            "Actívalo en Configuración → Bloqueo para que funcione (Windows pide "
-                            "permiso una sola vez).")
+            self._ui.notify(_("Bloqueo de webs sin activar"),
+                            _("Actívalo en Configuración → Bloqueo para que funcione (Windows pide "
+                              "permiso una sola vez)."))
             return
         websites = b.websites
         self._background(lambda: self._post_hosts(self._hosts.apply(websites), applied=True))
@@ -344,8 +346,8 @@ class StudyCoordinator:
     def _hosts_done(self, result: HostsResult, applied: bool) -> None:
         if not result.ok:
             log.error("Bloqueo de webs: %s", result.message)
-            self._ui.notify("No se pudo cambiar el bloqueo de webs",
-                            result.message or "La sesión sigue, sin bloquear webs.")
+            self._ui.notify(_("No se pudo cambiar el bloqueo de webs"),
+                            result.message or _("La sesión sigue, sin bloquear webs."))
             return
         # si la sesión terminó mientras se aplicaba, se quita ya
         self._hosts_applied = applied and self._manager.active is not None
@@ -356,8 +358,9 @@ class StudyCoordinator:
         if self._manager.active is None:
             return
         self._manager.record_distraction("app", name, self._clock())
-        self._ui.notify("App bloqueada", f"{name} está bloqueada durante la sesión de estudio. "
-                                         "¡Sigue así!")
+        self._ui.notify(_("App bloqueada"),
+                        _("{name} está bloqueada durante la sesión de estudio. ¡Sigue así!")
+                        .format(name=name))
         self._publish(self._clock(), force=True)
 
     def _check_websites(self, now: float) -> None:
@@ -370,7 +373,8 @@ class StudyCoordinator:
             if domain and now - self._website_seen.get(domain, -ATTEMPT_EVERY) >= ATTEMPT_EVERY:
                 self._website_seen[domain] = now
                 self._manager.record_distraction("website", domain, now)
-                self._ui.notify("Web bloqueada", f"{domain} está bloqueada durante la sesión.")
+                self._ui.notify(_("Web bloqueada"),
+                                _("{domain} está bloqueada durante la sesión.").format(domain=domain))
 
     # ---- recordatorios ----------------------------------------------------------------------------
     def reminder_answered(self, kind: str, outcome: str) -> None:
@@ -401,8 +405,9 @@ class StudyCoordinator:
         if g.daily_minutes > 0:
             key = f"daily:{today.isoformat()}"
             if key not in self._goals_done and self._today_minutes(now) >= g.daily_minutes:
-                self._goal_reached(key, "Objetivo del día cumplido",
-                                   f"Has estudiado {g.daily_minutes} minutos hoy. ¡Bien hecho!")
+                self._goal_reached(key, _("Objetivo del día cumplido"),
+                                   _("Has estudiado {minutes} minutos hoy. ¡Bien hecho!")
+                                   .format(minutes=g.daily_minutes))
         if g.weekly_subject_minutes:
             week = weekly_subject_minutes(self._records, today)
             session = self._manager.active
@@ -413,8 +418,9 @@ class StudyCoordinator:
             for subject, target in g.weekly_subject_minutes:
                 key = f"weekly:{subject}:{date.fromordinal(monday).isoformat()}"
                 if key not in self._goals_done and week.get(subject, 0) >= target:
-                    self._goal_reached(key, f"Objetivo semanal de {subject} cumplido",
-                                       f"{target} minutos esta semana.")
+                    self._goal_reached(key, _("Objetivo semanal de {subject} cumplido")
+                                       .format(subject=_(subject)),
+                                       _("{minutes} minutos esta semana.").format(minutes=target))
 
     def _goal_reached(self, key: str, title: str, message: str) -> None:
         self._goals_done.add(key)
@@ -428,8 +434,9 @@ class StudyCoordinator:
         lost = broken_streak(self._minutes_by_day, self._cfg.goals.streak_minimum_minutes, today)
         if lost >= 2:
             self._manager.mark_streak_notice(today.isoformat(), now)
-            self._ui.notify("Racha perdida",
-                            f"Llevabas {lost} días seguidos estudiando. ¡Hoy empiezas otra!")
+            self._ui.notify(_("Racha perdida"),
+                            _("Llevabas {days} días seguidos estudiando. ¡Hoy empiezas otra!")
+                            .format(days=lost))
 
     # ---- cada vuelta del bucle -------------------------------------------------------------------------
     def tick(self) -> None:

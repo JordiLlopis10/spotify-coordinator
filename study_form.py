@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from i18n import N_, _
+
 from config import (BREAK_KINDS, LIMITS, BlockingSettings, Config, GoalsSettings, StudySettings,
                     WellnessSettings, clean_domain, clean_exe, clean_name)
 
@@ -56,10 +58,10 @@ def sections_from_form(form: dict[str, Any], errors: dict[str, str]) -> dict[str
         try:
             value = int(str(form[key]).strip())
         except ValueError:
-            errors[key] = "Escribe un número entero"
+            errors[key] = _("Escribe un número entero")
             return lo
         if not lo <= value <= hi:
-            errors[key] = f"Entre {lo} y {hi}"
+            errors[key] = _("Entre {min} y {max}").format(min=lo, max=hi)
         return value
 
     def names(key: str, clean, message: str) -> tuple[str, ...]:
@@ -67,7 +69,7 @@ def sections_from_form(form: dict[str, Any], errors: dict[str, str]) -> dict[str
         cleaned = [clean(item) for item in entries]
         if None in cleaned:
             bad = entries[cleaned.index(None)]
-            errors[key] = f"«{bad.strip()[:40]}» {message}"
+            errors[key] = _(message).format(name=bad.strip()[:40])
             return ()
         return tuple(dict.fromkeys(cleaned))
 
@@ -76,14 +78,15 @@ def sections_from_form(form: dict[str, Any], errors: dict[str, str]) -> dict[str
     for entry in form["subjects"]:
         name = clean_name(entry.get("name", ""))
         if name is None:
-            errors["subjects"] = "Cada asignatura necesita un nombre de una línea (hasta 60 letras)"
+            errors["subjects"] = _("Cada asignatura necesita un nombre de una línea (hasta 60 "
+                                   "letras)")
             break
         if name.casefold() in {s.casefold() for s in subjects}:
-            errors["subjects"] = f"«{name}» está repetida"
+            errors["subjects"] = _("«{name}» está repetida").format(name=name)
             break
         topics = [clean_name(t) for t in entry.get("topics", []) if str(t).strip()]
         if None in topics:
-            errors["subjects"] = f"Hay un tema no válido en «{name}»"
+            errors["subjects"] = _("Hay un tema no válido en «{name}»").format(name=name)
             break
         subjects[name] = tuple(dict.fromkeys(topics))
 
@@ -96,22 +99,26 @@ def sections_from_form(form: dict[str, Any], errors: dict[str, str]) -> dict[str
         except ValueError:
             minutes = -1
         if name is None or not lo <= minutes <= hi:
-            errors["weekly_goals"] = f"Cada objetivo necesita asignatura y minutos (de {lo} a {hi})"
+            errors["weekly_goals"] = _("Cada objetivo necesita asignatura y minutos (de {min} a "
+                                       "{max})").format(min=lo, max=hi)
             break
         weekly[name] = minutes
 
     study = StudySettings(
         enabled=bool(form["study_enabled"]),
         subjects=tuple(subjects.items()),
-        custom_platforms=names("custom_platforms", clean_name, "no es una palabra clave válida"),
+        custom_platforms=names("custom_platforms", clean_name,
+                               N_("«{name}» no es una palabra clave válida")),
         auto_start=bool(form["auto_start"]),
         prompt_timeout_seconds=integer("prompt_timeout_seconds"),
         auto_end_minutes=integer("auto_end_minutes"),
     )
     blocking = BlockingSettings(
         enabled=bool(form["blocking_enabled"]),
-        apps=names("blocked_apps", clean_exe, "no es un nombre de programa (.exe) válido"),
-        websites=names("blocked_websites", clean_domain, "no es un dominio válido (reddit.com)"),
+        apps=names("blocked_apps", clean_exe, N_("«{name}» no es un nombre de programa (.exe) "
+                                                 "válido")),
+        websites=names("blocked_websites", clean_domain,
+                       N_("«{name}» no es un dominio válido (reddit.com)")),
         block_websites=bool(form["block_websites"]),
         check_seconds=integer("check_seconds"),
     )

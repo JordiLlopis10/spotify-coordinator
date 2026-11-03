@@ -61,7 +61,7 @@ def test_v1_config_saved_by_v2_keeps_the_v1_values(v1):
     raw = json.loads((FIXTURE / "config.json").read_text(encoding="utf-8"))
     for key, value in raw.items():  # lo de la v1 sigue igual; lo nuevo se añade
         assert data[key] == value or key == "ui", key
-    assert {k: v for k, v in data["ui"].items() if k != "theme"} == raw["ui"]
+    assert {k: v for k, v in data["ui"].items() if k not in ("theme", "language")} == raw["ui"]
     assert data["study"]["enabled"] is False
 
 

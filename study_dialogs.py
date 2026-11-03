@@ -11,6 +11,7 @@ from typing import Callable
 
 from config import UNCATEGORIZED, clean_name
 from dnd_dialogs import Card
+from i18n import _, plural
 from study_session import SessionSummary, StudySession
 from system_tray import format_minutes
 from wellness import Reminder
@@ -47,7 +48,7 @@ def ask_subject(parent: tk.Misc, platform_name: str,
     """¿Qué asignatura y tema? `done((asignatura, tema), False)`; sin respuesta en `timeout`
     segundos, `done(None, False)` («Sin categoría»); «Ahora no» o ✕, `done(None, True)`."""
     done = _once(done)
-    card = Card(parent, "Sesión de estudio", theme, on_close=lambda: decline())
+    card = Card(parent, _("Sesión de estudio"), theme, on_close=lambda: decline())
     win, s = card.win, card.s
     known = {name: topics for name, topics in subjects}
     if default[0] and default[0] not in known:
@@ -56,16 +57,16 @@ def ask_subject(parent: tk.Misc, platform_name: str,
               "topic": default[1] if default[0] in known else ""}
     left = {"seconds": timeout}
 
-    card.label(f"Clase detectada en {platform_name}" if platform_name else "¿Qué vas a estudiar?",
-               card.big, pady=(s(6), s(2)))
-    card.label("Elige la asignatura y, si quieres, el tema.", color="muted", pady=(0, s(10)))
-    card.label("ASIGNATURA", card.small, "muted", pady=(0, s(4)))
+    card.label(_("Clase detectada en {platform}").format(platform=_(platform_name))
+               if platform_name else _("¿Qué vas a estudiar?"), card.big, pady=(s(6), s(2)))
+    card.label(_("Elige la asignatura y, si quieres, el tema."), color="muted", pady=(0, s(10)))
+    card.label(_("ASIGNATURA"), card.small, "muted", pady=(0, s(4)))
     subject_grid = card.row()
-    new_subject, _ = card.entry("", pady=(0, s(6)))
+    new_subject, _invalid = card.entry("", pady=(0, s(6)))
     new_subject.master.pack_forget()
-    card.label("TEMA", card.small, "muted", pady=(s(6), s(4)))
+    card.label(_("TEMA"), card.small, "muted", pady=(s(6), s(4)))
     topic_grid = card.row()
-    new_topic, _ = card.entry("", pady=(0, s(6)))
+    new_topic, _invalid = card.entry("", pady=(0, s(6)))
     new_topic.master.pack_forget()
     countdown = card.label("", color="muted", pady=(s(8), s(12)))
     buttons = card.row()
@@ -87,12 +88,12 @@ def ask_subject(parent: tk.Misc, platform_name: str,
     def draw() -> None:
         _chip_grid(card, subject_grid, [
             *((name, lambda n=name: pick_subject(n), name == chosen["subject"]) for name in known),
-            ("+ Nueva…", lambda: typing(new_subject, subject_grid), False)])
+            (_("+ Nueva…"), lambda: typing(new_subject, subject_grid), False)])
         topics = known.get(chosen["subject"], ())
         _chip_grid(card, topic_grid, [
-            ("Sin tema", lambda: pick_topic(""), chosen["topic"] == ""),
+            (_("Sin tema"), lambda: pick_topic(""), chosen["topic"] == ""),
             *((t, lambda t=t: pick_topic(t), t == chosen["topic"]) for t in topics),
-            ("+ Nuevo…", lambda: typing(new_topic, topic_grid), False)])
+            (_("+ Nuevo…"), lambda: typing(new_topic, topic_grid), False)])
 
     def choice() -> tuple[str, str]:
         subject = clean_name(new_subject.get()) if new_subject.master.winfo_ismapped() else None
@@ -116,13 +117,13 @@ def ask_subject(parent: tk.Misc, platform_name: str,
             win.destroy()
             done(None, False)
             return
-        countdown.configure(text=f"Sin respuesta en {left['seconds']} s se guarda como "
-                                 f"«{UNCATEGORIZED}».")
+        countdown.configure(text=_("Sin respuesta en {seconds} s se guarda como «{name}».").format(
+            seconds=left["seconds"], name=_(UNCATEGORIZED)))
         left["seconds"] -= 1
         win.after(1000, tick)
 
-    card.chip(buttons, "Empezar", start, primary=True).pack(side="right")
-    card.chip(buttons, "Ahora no", decline).pack(side="right", padx=(0, s(8)))
+    card.chip(buttons, _("Empezar"), start, primary=True).pack(side="right")
+    card.chip(buttons, _("Ahora no"), decline).pack(side="right", padx=(0, s(8)))
     win.bind("<Return>", lambda _e: start())
     win.bind("<Escape>", lambda _e: decline())
     draw()
@@ -136,18 +137,19 @@ def show_reminder(parent: tk.Misc, reminder: Reminder, done: Callable[[str], Non
     """Aviso de descanso, sin quitar el foco. «Hecho» -> "done", «Posponer» -> "snoozed",
     ✕ -> "missed" (descartado)."""
     done = _once(done)
-    card = Card(parent, "Descanso", theme, on_close=lambda: answer("missed"))
+    card = Card(parent, _("Descanso"), theme, on_close=lambda: answer("missed"))
     win, s = card.win, card.s
-    card.label(f"{ICONS.get(reminder.kind, '⏰')} {reminder.title}", card.big, pady=(s(6), s(4)))
-    card.label(reminder.advice, color="muted", pady=(0, s(14)))
+    card.label(f"{ICONS.get(reminder.kind, '⏰')} {_(reminder.title)}", card.big,
+               pady=(s(6), s(4)))
+    card.label(_(reminder.advice), color="muted", pady=(0, s(14)))
     buttons = card.row()
 
     def answer(outcome: str) -> None:
         win.destroy()
         done(outcome)
 
-    card.chip(buttons, "Hecho", lambda: answer("done"), primary=True).pack(side="right")
-    card.chip(buttons, f"Posponer {reminder.snooze_minutes} min",
+    card.chip(buttons, _("Hecho"), lambda: answer("done"), primary=True).pack(side="right")
+    card.chip(buttons, _("Posponer {minutes} min").format(minutes=reminder.snooze_minutes),
               lambda: answer("snoozed")).pack(side="right", padx=(0, s(8)))
     card.show(corner, focus=False)
     return card
@@ -156,27 +158,31 @@ def show_reminder(parent: tk.Misc, reminder: Reminder, done: Callable[[str], Non
 def show_summary(parent: tk.Misc, summary: SessionSummary, theme: str = "dark",
                  corner: str = "bottom_right",
                  on_dashboard: Callable[[], None] | None = None) -> Card:
-    card = Card(parent, "Sesión terminada", theme)
+    card = Card(parent, _("Sesión terminada"), theme)
     win, s = card.win, card.s
-    name = summary.subject + (f" · {summary.topic}" if summary.topic else "")
+    name = _(summary.subject) + (f" · {summary.topic}" if summary.topic else "")
     card.label(name, card.big, pady=(s(6), s(2)))
-    card.label(f"{format_minutes(max(1, round(summary.minutes)))} de estudio", color="muted",
-               pady=(0, s(10)))
-    card.label(f"Enfoque {summary.focus_score:.0f}/100", card.big, "accent", pady=(0, s(8)))
+    card.label(_("{duration} de estudio").format(
+        duration=format_minutes(max(1, round(summary.minutes)))), color="muted", pady=(0, s(10)))
+    card.label(_("Enfoque {score}/100").format(score=round(summary.focus_score)), card.big,
+               "accent", pady=(0, s(8)))
     distractions = summary.distractions
-    card.label("Sin distracciones" if not distractions else
-               f"{distractions} {'distracción evitada' if distractions == 1 else 'distracciones evitadas'}")
+    card.label(_("Sin distracciones") if not distractions else
+               plural(distractions, "{n} distracción evitada", "{n} distracciones evitadas"))
     if summary.breaks_done or summary.breaks_missed:
-        card.label(f"Descansos: {summary.breaks_done} hechos"
-                   + (f", {summary.breaks_missed} sin hacer" if summary.breaks_missed else ""))
+        done_text = plural(summary.breaks_done, "Descansos: {n} hecho", "Descansos: {n} hechos")
+        if summary.breaks_missed:
+            done_text += _(", {n} sin hacer").format(n=summary.breaks_missed)
+        card.label(done_text)
     if summary.daily_goal_minutes:
-        card.label(f"Hoy: {summary.today_minutes:.0f}/{summary.daily_goal_minutes} min")
+        card.label(_("Hoy: {done}/{goal} min").format(done=round(summary.today_minutes),
+                                                      goal=summary.daily_goal_minutes))
     for title in summary.new_achievements:
-        card.label(f"🏅 Nuevo logro: {title}", card.bold, pady=(s(4), 0))
+        card.label(_("🏅 Nuevo logro: {title}").format(title=_(title)), card.bold, pady=(s(4), 0))
     buttons = card.row(pady=(s(14), 0))
-    card.chip(buttons, "Cerrar", win.destroy, primary=True).pack(side="right")
+    card.chip(buttons, _("Cerrar"), win.destroy, primary=True).pack(side="right")
     if on_dashboard is not None:
-        card.chip(buttons, "Ver estadísticas",
+        card.chip(buttons, _("Ver estadísticas"),
                   lambda: (win.destroy(), on_dashboard())).pack(side="right", padx=(0, s(8)))
     win.after(SUMMARY_SECONDS * 1000, lambda: win.winfo_exists() and win.destroy())
     card.show(corner, focus=False)
@@ -187,12 +193,14 @@ def ask_resume(parent: tk.Misc, session: StudySession, done: Callable[[bool], No
                theme: str = "dark") -> Card:
     """Tras un cierre inesperado: ¿continuar la sesión? Sin respuesta en 60 s, no."""
     done = _once(done)
-    card = Card(parent, "Sesión de estudio", theme, on_close=lambda: answer(False))
+    card = Card(parent, _("Sesión de estudio"), theme, on_close=lambda: answer(False))
     win, s = card.win, card.s
     minutes = round(session.minutes(session.last_seen))
-    card.label("La app se cerró con una sesión en marcha", card.big, pady=(s(6), s(4)))
-    card.label(f"{session.subject}: guardados {format_minutes(max(1, minutes))}. "
-               "¿Empiezas otra sesión con la misma asignatura?", color="muted", pady=(0, s(14)))
+    card.label(_("La app se cerró con una sesión en marcha"), card.big, pady=(s(6), s(4)))
+    card.label(_("{subject}: guardados {duration}. ¿Empiezas otra sesión con la misma "
+                 "asignatura?").format(subject=_(session.subject),
+                                       duration=format_minutes(max(1, minutes))),
+               color="muted", pady=(0, s(14)))
     buttons = card.row()
 
     def answer(yes: bool) -> None:
@@ -200,8 +208,8 @@ def ask_resume(parent: tk.Misc, session: StudySession, done: Callable[[bool], No
             win.destroy()
         done(yes)
 
-    card.chip(buttons, "Continuar", lambda: answer(True), primary=True).pack(side="right")
-    card.chip(buttons, "No", lambda: answer(False)).pack(side="right", padx=(0, s(8)))
+    card.chip(buttons, _("Continuar"), lambda: answer(True), primary=True).pack(side="right")
+    card.chip(buttons, _("No"), lambda: answer(False)).pack(side="right", padx=(0, s(8)))
     win.after(RESUME_SECONDS * 1000, lambda: answer(False))
     card.show()
     return card

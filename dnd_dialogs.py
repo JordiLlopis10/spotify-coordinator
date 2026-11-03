@@ -15,8 +15,9 @@ from typing import Callable, TypeVar
 
 from dnd_manager import DoNotDisturbManager
 from dnd_state import MAX_CUSTOM_MINUTES, MIN_CUSTOM_MINUTES, DoNotDisturbMode
+from i18n import N_, _
 
-TITLE = "No molestar"
+TITLE = N_("No molestar")
 DEFAULT_MINUTES = 45
 MINUTE_PRESETS = [("15 min", "15"), ("30 min", "30"), ("45 min", "45"), ("1 h", "60"),
                   ("1 h 30", "90"), ("2 h", "120")]
@@ -35,14 +36,14 @@ T = TypeVar("T")
 
 # Opciones de los menús (bandeja y clic derecho en el botón): (texto, modo).
 PRESETS = [
-    ("Hasta que termine el vídeo", DoNotDisturbMode.SESSION),
-    ("15 minutos", DoNotDisturbMode.TIMED_15),
-    ("30 minutos", DoNotDisturbMode.TIMED_30),
-    ("1 hora", DoNotDisturbMode.TIMED_60),
+    (N_("Hasta que termine el vídeo"), DoNotDisturbMode.SESSION),
+    (N_("15 minutos"), DoNotDisturbMode.TIMED_15),
+    (N_("30 minutos"), DoNotDisturbMode.TIMED_30),
+    (N_("1 hora"), DoNotDisturbMode.TIMED_60),
 ]
 ASK = [  # necesitan un diálogo
-    ("Otra duración…", DoNotDisturbMode.TIMED_CUSTOM),
-    ("Hasta las…", DoNotDisturbMode.UNTIL_TIME),
+    (N_("Otra duración…"), DoNotDisturbMode.TIMED_CUSTOM),
+    (N_("Hasta las…"), DoNotDisturbMode.UNTIL_TIME),
 ]
 
 _TIME = re.compile(r"\s*(\d{1,2})(?:\s*[:.h]\s*(\d{2}))?\s*", re.IGNORECASE)
@@ -68,19 +69,19 @@ def parse_minutes(text: str) -> int | None:
 
 
 def ask_minutes(parent: tk.Misc, theme: str = "dark") -> int | None:
-    return prompt(parent, question="¿Cuántos minutos sin el botón?", initial=str(DEFAULT_MINUTES),
-                  presets=MINUTE_PRESETS, parse=parse_minutes, theme=theme,
-                  error=f"Escribe un número de minutos entre {MIN_CUSTOM_MINUTES} y "
-                        f"{MAX_CUSTOM_MINUTES}.")
+    return prompt(parent, question=_("¿Cuántos minutos sin el botón?"),
+                  initial=str(DEFAULT_MINUTES), presets=MINUTE_PRESETS, parse=parse_minutes,
+                  theme=theme, error=_("Escribe un número de minutos entre {min} y {max}.").format(
+                      min=MIN_CUSTOM_MINUTES, max=MAX_CUSTOM_MINUTES))
 
 
 def ask_until_time(parent: tk.Misc, now: float, theme: str = "dark") -> str | None:
     """Pide una hora; propone la próxima hora en punto y las dos siguientes como atajos."""
     start = datetime.fromtimestamp(now).replace(minute=0, second=0, microsecond=0)
     hours = [(start + timedelta(hours=n)).strftime("%H:00") for n in (1, 2, 3)]
-    return prompt(parent, question="¿Hasta qué hora?", initial=hours[0],
+    return prompt(parent, question=_("¿Hasta qué hora?"), initial=hours[0],
                   presets=[(h, h) for h in hours], parse=normalize_hhmm, theme=theme,
-                  error="Escribe la hora como HH:MM, por ejemplo 18:30.")
+                  error=_("Escribe la hora como HH:MM, por ejemplo 18:30."))
 
 
 class Card:
@@ -193,7 +194,7 @@ def prompt(parent: tk.Misc, *, question: str, initial: str, presets: list[tuple[
     Mientras el texto no sea válido (`parse` devuelve None), muestra `error` y sigue abierto.
     Un botón rápido rellena el campo y acepta.
     """
-    card = Card(parent, TITLE, theme)
+    card = Card(parent, _(TITLE), theme)
     win, s = card.win, card.s
     result: dict[str, T] = {}
     card.label(question, card.big, pady=(s(6), s(12)))
@@ -220,8 +221,8 @@ def prompt(parent: tk.Misc, *, question: str, initial: str, presets: list[tuple[
     for text, value in presets:
         card.chip(quick, text, lambda v=value: use(v)).pack(side="left", padx=(0, s(6)))
     buttons = card.row()
-    card.chip(buttons, "Activar", accept, primary=True).pack(side="right")
-    card.chip(buttons, "Cancelar", win.destroy).pack(side="right", padx=(0, s(8)))
+    card.chip(buttons, _("Activar"), accept, primary=True).pack(side="right")
+    card.chip(buttons, _("Cancelar"), win.destroy).pack(side="right", padx=(0, s(8)))
     win.bind("<Return>", lambda _e: accept())
     win.bind("<KP_Enter>", lambda _e: accept())
     win.bind("<Escape>", lambda _e: win.destroy())

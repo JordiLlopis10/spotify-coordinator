@@ -416,15 +416,49 @@
 const DATA = /*__DATA__*/null;
 
 const SVG_NS = "http://www.w3.org/2000/svg";
+
+// ---- idioma: como i18n.py, el texto en español es la clave; `vals` rellena los {huecos} ----------
+const I18N = (DATA && DATA.i18n) || { lang: "es", locale: "es-ES", strings: {} };
+function _(text, vals) {
+  let out = I18N.strings[text] || text;
+  if (vals) out = out.replace(/\{(\w+)\}/g, (m, k) => (k in vals ? String(vals[k]) : m));
+  return out;
+}
+const LOCALE = I18N.locale;
+document.documentElement.lang = I18N.lang;
+function translateStatic() {  // lo fijo del HTML: textos y atributos que tengan traducción
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node.nodeValue.trim();
+    if (text && node.parentNode.nodeName !== "SCRIPT" && I18N.strings[text]) {
+      node.nodeValue = node.nodeValue.replace(text, I18N.strings[text]);
+    }
+  }
+  for (const el of document.querySelectorAll("[aria-label], [title]")) {
+    for (const attr of ["aria-label", "title"]) {
+      const v = el.getAttribute(attr);
+      if (v && I18N.strings[v]) el.setAttribute(attr, I18N.strings[v]);
+    }
+  }
+}
+
 const SERIES = [
-  { key: "accepts", label: "Aceptados", color: "var(--accepted)" },
-  { key: "dismissals", label: "Descartados", color: "var(--dismissed)" },
-  { key: "timeouts", label: "Sin respuesta", color: "var(--timeout)" },
+  { key: "accepts", label: _("Aceptados"), color: "var(--accepted)" },
+  { key: "dismissals", label: _("Descartados"), color: "var(--dismissed)" },
+  { key: "timeouts", label: _("Sin respuesta"), color: "var(--timeout)" },
 ];
-const nf = new Intl.NumberFormat("es-ES");
-const nf1 = new Intl.NumberFormat("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const dayShort = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short" });
-const dayLong = new Intl.DateTimeFormat("es-ES", { weekday: "long", day: "numeric", month: "long" });
+const nf = new Intl.NumberFormat(LOCALE);
+const nf1 = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const dayShort = new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short" });
+const dayLong = new Intl.DateTimeFormat(LOCALE, { weekday: "long", day: "numeric", month: "long" });
+const monthShort = new Intl.DateTimeFormat(LOCALE, { month: "short" });
+// lunes a domingo (5 de enero de 2026 fue lunes), con los nombres del idioma
+const WEEK = [5, 6, 7, 8, 9, 10, 11].map(d => new Date(2026, 0, d));
+const weekdayShort = WEEK.map(d => new Intl.DateTimeFormat(LOCALE, { weekday: "short" }).format(d));
+const weekdayLong = WEEK.map(d => new Intl.DateTimeFormat(LOCALE, { weekday: "long" }).format(d));
+const weekdayNarrow = WEEK.map(d => new Intl.DateTimeFormat(LOCALE, { weekday: "narrow" }).format(d));
+const capitalize = text => text.charAt(0).toUpperCase() + text.slice(1);
+const hourRange = i => _("De {from}:00 a {to}:00", { from: i, to: i + 1 });
 
 // ---- utilidades ----------------------------------------------------------------------------
 function store(key, value) {  // preferencias de quien mira; puede no haber almacenamiento
@@ -464,7 +498,7 @@ function roundTop(x, y, w, hgt, r) {  // columna con la punta redondeada y la ba
          "H" + (x + w - r) + "Q" + (x + w) + "," + y + " " + (x + w) + "," + (y + r) +
          "V" + (y + hgt) + "Z";
 }
-function plural(n, one, many) { return nf.format(n) + " " + (n === 1 ? one : many); }
+function plural(n, one, many) { return _(n === 1 ? one : many, { n: nf.format(n) }); }
 
 // ---- tooltip -------------------------------------------------------------------------------
 const tip = document.getElementById("tooltip");
@@ -600,7 +634,7 @@ function setupToggle(card, render) {
   btn.addEventListener("click", () => {
     const on = btn.getAttribute("aria-pressed") !== "true";
     btn.setAttribute("aria-pressed", String(on));
-    btn.textContent = on ? "Ver gráfico" : "Ver tabla";
+    btn.textContent = on ? _("Ver gráfico") : _("Ver tabla");
     card.querySelector(".plot").hidden = on;
     card.querySelector(".table-wrap").hidden = !on;
     render(false);
@@ -613,14 +647,16 @@ function renderHero(r) {
   const decided = sm.total_accepts + sm.total_dismissals + sm.total_timeouts;
   document.getElementById("hero-value").textContent = decided ? Math.round(sm.accept_rate * 100) + " %" : "—";
   document.getElementById("hero-sub").textContent = decided
-    ? nf.format(sm.total_accepts) + " de " + plural(decided, "botón terminó", "botones terminaron") + " con Spotify sonando"
-    : "Todavía no hay decisiones en este periodo";
+    ? plural(decided, "{accepts} de {n} botón terminó con Spotify sonando", "{accepts} de {n} botones terminaron con Spotify sonando")
+        .replace("{accepts}", nf.format(sm.total_accepts))
+    : _("Todavía no hay decisiones en este periodo");
   // botones que no llegaron a decidirse: el vídeo siguió, No molestar o la app se cerró
   const closed = Math.max(0, sm.total_button_shows - decided);
   const note = document.getElementById("meter-note");
   note.hidden = closed === 0;
-  note.textContent = "Además, " + plural(closed, "botón se cerró", "botones se cerraron") +
-    " solo" + (closed === 1 ? "" : "s") + " (el vídeo siguió, activaste No molestar o se cerró la app).";
+  note.textContent = plural(closed,
+    "Además, {n} botón se cerró solo (el vídeo siguió, activaste No molestar o se cerró la app).",
+    "Además, {n} botones se cerraron solos (el vídeo siguió, activaste No molestar o se cerró la app).");
   const meter = document.getElementById("meter");
   const legend = document.getElementById("meter-legend");
   meter.replaceChildren();
@@ -644,19 +680,19 @@ function renderHero(r) {
   });
   meter.setAttribute("aria-label", decided
     ? SERIES.map((se, k) => se.label + ": " + values[k]).join(", ")
-    : "Sin decisiones en este periodo");
+    : _("Sin decisiones en este periodo"));
 }
 
 function renderTiles(r) {
   const sm = r.summary;
   const hour = sm.most_active_hour;
   const tiles = [
-    ["Botones", nf.format(sm.total_button_shows), "mostrados en " + plural(r.days, "día", "días")],
-    ["Decisión media", sm.total_accepts + sm.total_dismissals ? nf1.format(sm.avg_decision_time_seconds) + " s" : "—", "hasta pulsar o descartar"],
-    ["Tiempo de vídeo", nf1.format(sm.total_active_time_hours) + " h", "reproduciendo"],
-    ["App más usada", sm.most_used_video_app || "—", "para ver vídeos"],
-    ["Hora más activa", hour === null ? "—" : hour + ":00", hour === null ? "" : "de " + hour + ":00 a " + (hour + 1) + ":00"],
-    ["No molestar", nf.format(sm.dnd_usage_count), sm.dnd_usage_count === 1 ? "vez activado" : "veces activado"],
+    [_("Botones"), nf.format(sm.total_button_shows), plural(r.days, "mostrados en {n} día", "mostrados en {n} días")],
+    [_("Decisión media"), sm.total_accepts + sm.total_dismissals ? nf1.format(sm.avg_decision_time_seconds) + " s" : "—", _("hasta pulsar o descartar")],
+    [_("Tiempo de vídeo"), nf1.format(sm.total_active_time_hours) + " h", _("reproduciendo")],
+    [_("App más usada"), sm.most_used_video_app || "—", _("para ver vídeos")],
+    [_("Hora más activa"), hour === null ? "—" : hour + ":00", hour === null ? "" : hourRange(hour).toLowerCase()],
+    [_("No molestar"), nf.format(sm.dnd_usage_count), sm.dnd_usage_count === 1 ? _("vez activado") : _("veces activado")],
   ];
   const box = document.getElementById("tiles");
   box.replaceChildren();
@@ -690,15 +726,15 @@ function renderDaily(r, animate) {
       title: i => dayLong.format(parseDay(r.daily[i].date)),
       extra: i => {
         const d = r.daily[i], closed = Math.max(0, d.shows - d.accepts - d.dismissals - d.timeouts);
-        return [...(closed ? [{ color: "transparent", value: nf.format(closed), label: "se cerró solo" + (closed === 1 ? "" : "s") }] : []),
-                { color: "transparent", value: nf1.format(d.video_hours) + " h", label: "de vídeo" }];
+        return [...(closed ? [{ color: "transparent", value: nf.format(closed), label: closed === 1 ? _("se cerró solo") : _("se cerraron solos") }] : []),
+                { color: "transparent", value: nf1.format(d.video_hours) + " h", label: _("de vídeo") }];
       },
-      empty: "Sin botones en este periodo",
-      aria: "Decisiones por día. Usa las flechas para recorrer los días.",
+      empty: _("Sin botones en este periodo"),
+      aria: _("Decisiones por día. Usa las flechas para recorrer los días."),
     });
   }
   card.querySelector(".table-wrap").replaceChildren(table(
-    "Decisiones por día", ["Día", "Botones", "Aceptados", "Descartados", "Sin respuesta", "Se cerraron solos", "Vídeo (h)"],
+    _("Decisiones por día"), [_("Día"), _("Botones"), _("Aceptados"), _("Descartados"), _("Sin respuesta"), _("Se cerraron solos"), _("Vídeo (h)")],
     r.daily.filter(d => d.shows || d.accepts || d.dismissals || d.timeouts || d.video_hours)
       .map(d => [dayShort.format(parseDay(d.date)), nf.format(d.shows), nf.format(d.accepts),
                  nf.format(d.dismissals), nf.format(d.timeouts),
@@ -711,15 +747,15 @@ function renderHours(r, animate) {
   if (!card.querySelector(".plot").hidden) {
     columnChart(card.querySelector(".plot"), {
       labels: r.hours.map((_, i) => i), height: 220, animate, peak: true,
-      series: [{ label: "Botones mostrados", color: "var(--accepted)", values: r.hours }],
+      series: [{ label: _("Botones mostrados"), color: "var(--accepted)", values: r.hours }],
       xTick: i => i % 3 === 0 ? i + "h" : "",
-      title: i => "De " + i + ":00 a " + (i + 1) + ":00",
-      empty: "Sin botones en este periodo",
-      aria: "Botones mostrados por hora del día. Usa las flechas para recorrer las horas.",
+      title: hourRange,
+      empty: _("Sin botones en este periodo"),
+      aria: _("Botones mostrados por hora del día. Usa las flechas para recorrer las horas."),
     });
   }
   card.querySelector(".table-wrap").replaceChildren(table(
-    "Botones mostrados por hora", ["Hora", "Botones"],
+    _("Botones mostrados por hora"), [_("Hora"), _("Botones")],
     r.hours.map((v, i) => [i + ":00–" + (i + 1) + ":00", v]).filter(row => row[1] > 0)
       .map(([hr, v]) => [hr, nf.format(v)])));
 }
@@ -728,7 +764,7 @@ function renderApps(r, animate) {
   const plot = document.querySelector("#apps .plot");
   plot.replaceChildren();
   if (!r.apps.length) {
-    plot.append(h("div", { class: "empty" }, "Sin vídeos en este periodo"));
+    plot.append(h("div", { class: "empty" }, _("Sin vídeos en este periodo")));
     return;
   }
   const max = Math.max(...r.apps.map(a => a[1]));
@@ -738,7 +774,7 @@ function renderApps(r, animate) {
     const track = h("div", { class: "track" });
     const fill = h("div", { class: "fill" + (animate ? " grow" : "") });
     fill.style.width = (count / max * 100) + "%";
-    fill.style.background = name === "Otras" ? "var(--timeout)" : "var(--accepted)";
+    fill.style.background = name === _("Otras") ? "var(--timeout)" : "var(--accepted)";
     if (animate) { fill.style.animationName = "grow-x"; fill.style.animationDelay = (i * 60) + "ms"; }
     track.append(fill);
     const label = h("span", { class: "name" }, name);
@@ -784,7 +820,7 @@ function lineChart(plot, opts) {
     cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
     const r = svg.getBoundingClientRect();
     const v = values[i];
-    showTip(opts.title(i), [{ color: "var(--accepted)", value: v === null ? "—" : nf1.format(v), label: v === null ? "sin sesiones" : "de enfoque" }],
+    showTip(opts.title(i), [{ color: "var(--accepted)", value: v === null ? "—" : nf1.format(v), label: v === null ? _("sin sesiones") : _("de enfoque") }],
             clientX ?? r.left + (x(i) / W) * r.width, r.top + ((v === null ? m.t + ph / 2 : y(v)) / H) * r.height);
   };
   let active = -1;
@@ -822,24 +858,24 @@ function calendarChart(plot, cells) {
   const size = Math.max(10, Math.min(30, (Math.max(280, plot.clientWidth) - labelW) / weeks - gap));
   const W = labelW + weeks * (size + gap), H = 7 * (size + gap) + 18;
   const svg = s("svg", { viewBox: "0 0 " + W + " " + H, width: W, height: H, class: "cal", role: "img",
-                         "aria-label": "Días con estudio en las últimas 13 semanas" });
-  ["L", "", "X", "", "V", "", "D"].forEach((d, i) => d && svg.append(s("text", { x: 0, y: 18 + i * (size + gap) + size * 0.75, class: "tick" }, d)));
+                         "aria-label": _("Días con estudio en las últimas 13 semanas") });
+  weekdayNarrow.map((d, i) => (i % 2 ? "" : d.toUpperCase())).forEach((d, i) => d && svg.append(s("text", { x: 0, y: 18 + i * (size + gap) + size * 0.75, class: "tick" }, d)));
   cells.forEach((c, i) => {
     const pos = i + offset, col = Math.floor(pos / 7), row = pos % 7;
     const rect = s("rect", { x: labelW + col * (size + gap), y: 18 + row * (size + gap), width: size, height: size, rx: 3, fill: calColor(c.minutes), class: "cell" });
     rect.addEventListener("pointermove", e => showTip(dayLong.format(parseDay(c.date)),
-      [{ color: "var(--accepted)", value: fmtMinutes(c.minutes), label: "de estudio" }], e.clientX, e.clientY));
+      [{ color: "var(--accepted)", value: fmtMinutes(c.minutes), label: _("de estudio") }], e.clientX, e.clientY));
     rect.addEventListener("pointerleave", hideTip);
     svg.append(rect);
     const day = parseDay(c.date);
     if (day.getDate() <= 7 && row === 0) svg.append(s("text", { x: labelW + col * (size + gap), y: 11, class: "tick" },
-      new Intl.DateTimeFormat("es-ES", { month: "short" }).format(day)));
+      monthShort.format(day)));
   });
   plot.append(svg);
   const legend = h("div", { class: "cal-legend" });
-  legend.append(document.createTextNode("Menos"));
+  legend.append(document.createTextNode(_("Menos")));
   for (const v of [0, 10, 20, 45, 90, 150]) { const i = h("i"); i.style.background = calColor(v); legend.append(i); }
-  legend.append(document.createTextNode("Más"));
+  legend.append(document.createTextNode(_("Más")));
   plot.append(legend);
 }
 
@@ -877,38 +913,38 @@ function miniTiles(pairs) {
 
 function renderStudy(r, animate) {
   const sm = r.summary;
-  document.getElementById("s-hero-label").textContent = subject ? "Tiempo de " + subject : "Tiempo de estudio";
+  document.getElementById("s-hero-label").textContent = subject ? _("Tiempo de {subject}", { subject: _(subject) }) : _("Tiempo de estudio");
   document.getElementById("s-hero-value").textContent = sm.minutes ? fmtMinutes(sm.minutes) : "—";
   document.getElementById("s-hero-sub").textContent = sm.sessions
-    ? plural(sm.sessions, "sesión", "sesiones") + " · enfoque medio " + nf1.format(sm.avg_focus)
-    : "Todavía no hay sesiones de estudio en este periodo";
+    ? plural(sm.sessions, "{n} sesión", "{n} sesiones") + " · " + _("enfoque medio {score}", { score: nf1.format(sm.avg_focus) })
+    : _("Todavía no hay sesiones de estudio en este periodo");
   const meter = document.getElementById("s-goal-meter").firstChild;
   const pct = sm.daily_goal ? Math.min(1, sm.today / sm.daily_goal) : 0;
   meter.style.width = (pct * 100) + "%";
   meter.className = animate ? "grow" : "";
   if (animate) meter.style.animationName = "grow-x";
   document.getElementById("s-goal-meter").setAttribute("aria-label", sm.daily_goal
-    ? "Hoy " + Math.round(sm.today) + " de " + sm.daily_goal + " minutos" : "Sin objetivo diario");
+    ? _("Hoy {done} de {goal} minutos", { done: Math.round(sm.today), goal: sm.daily_goal }) : _("Sin objetivo diario"));
   document.getElementById("s-goal-text").textContent = sm.daily_goal
     ? Math.round(sm.today) + "/" + sm.daily_goal + " min" : fmtMinutes(sm.today);
   document.getElementById("s-goal-sub").textContent = sm.daily_goal
-    ? (sm.today >= sm.daily_goal ? "¡objetivo cumplido!" : "objetivo diario") : "sin objetivo diario";
+    ? (sm.today >= sm.daily_goal ? _("¡objetivo cumplido!") : _("objetivo diario")) : _("sin objetivo diario");
   const streak = document.getElementById("s-streak");
   streak.replaceChildren();
-  for (const [value, label] of [[sm.streak, sm.streak === 1 ? "día de racha 🔥" : "días de racha 🔥"],
-                                [sm.longest, "récord"]]) {
+  for (const [value, label] of [[sm.streak, sm.streak === 1 ? _("día de racha 🔥") : _("días de racha 🔥")],
+                                [sm.longest, _("récord")]]) {
     const span = h("span");
     span.append(h("b", {}, nf.format(value)), document.createTextNode(label));
     streak.append(span);
   }
   const breaksTotal = sm.breaks.done + sm.breaks.missed;
   const tiles = [
-    ["Sesiones", nf.format(sm.sessions), "en " + plural(r.days, "día", "días")],
-    ["Enfoque medio", sm.avg_focus === null ? "—" : nf1.format(sm.avg_focus), "de 100"],
-    ["Racha", plural(sm.streak, "día", "días"), "récord: " + plural(sm.longest, "día", "días")],
-    ["Objetivo diario", sm.goal_rate === null ? "—" : Math.round(sm.goal_rate * 100) + " %", sm.goal_rate === null ? "sin objetivo" : "de los días cumplido"],
-    ["Distracciones", nf.format(sm.distractions.app + sm.distractions.website), "evitadas"],
-    ["Descansos", breaksTotal ? Math.round(sm.breaks.done / breaksTotal * 100) + " %" : "—", breaksTotal ? "hechos" : "sin recordatorios"],
+    [_("Sesiones"), nf.format(sm.sessions), plural(r.days, "en {n} día", "en {n} días")],
+    [_("Enfoque medio"), sm.avg_focus === null ? "—" : nf1.format(sm.avg_focus), _("de 100")],
+    [_("Racha"), plural(sm.streak, "{n} día", "{n} días"), plural(sm.longest, "récord: {n} día", "récord: {n} días")],
+    [_("Objetivo diario"), sm.goal_rate === null ? "—" : Math.round(sm.goal_rate * 100) + " %", sm.goal_rate === null ? _("sin objetivo") : _("de los días cumplido")],
+    [_("Distracciones"), nf.format(sm.distractions.app + sm.distractions.website), _("evitadas")],
+    [_("Descansos"), breaksTotal ? Math.round(sm.breaks.done / breaksTotal * 100) + " %" : "—", breaksTotal ? _("hechos") : _("sin recordatorios")],
   ];
   const box = document.getElementById("s-tiles");
   box.replaceChildren();
@@ -923,37 +959,36 @@ function renderStudy(r, animate) {
   lineChart(document.querySelector("#s-focus .plot"), {
     values: r.daily.map(d => d.focus), height: 200,
     xTick: i => (n - 1 - i) % every === 0 ? dayShort.format(parseDay(r.daily[i].date)) : "",
-    title: i => dayLong.format(parseDay(r.daily[i].date)), empty: "Sin sesiones en este periodo",
-    aria: "Enfoque medio por día. Usa las flechas para recorrer los días.",
+    title: i => dayLong.format(parseDay(r.daily[i].date)), empty: _("Sin sesiones en este periodo"),
+    aria: _("Enfoque medio por día. Usa las flechas para recorrer los días."),
   });
   barList(document.querySelector("#s-subjects .plot"), r.subjects.map(([name, minutes, topics]) => ({
-    name, value: minutes, text: fmtMinutes(minutes), muted: name === "Sin categoría",
+    name: _(name), value: minutes, text: fmtMinutes(minutes), muted: name === "Sin categoría",
     sub: topics.filter(([t]) => t).map(([t, m]) => t + " " + fmtMinutes(m)).join(" · "),
-  })), "Sin estudio en este periodo", animate);
+  })), _("Sin estudio en este periodo"), animate);
   barList(document.querySelector("#s-weekly .plot"), r.weekly.map(([name, done, target]) => ({
     name, value: Math.min(done, target), max: target, text: Math.round(done) + "/" + target + " min",
-  })), "Sin objetivos semanales (se ponen en Configuración → Objetivos)", animate);
+  })), _("Sin objetivos semanales (se ponen en Configuración → Objetivos)"), animate);
   calendarChart(document.querySelector("#s-calendar .plot"), r.calendar);
   columnChart(document.querySelector("#s-hours .plot"), {
     labels: r.hours.map((_, i) => i), height: 200, animate, peak: false,
-    series: [{ label: "minutos", color: "var(--accepted)", values: r.hours.map(v => Math.round(v)) }],
-    xTick: i => i % 3 === 0 ? i + "h" : "", title: i => "De " + i + ":00 a " + (i + 1) + ":00",
-    empty: "Sin estudio en este periodo", aria: "Minutos estudiados por hora del día.",
+    series: [{ label: _("minutos"), color: "var(--accepted)", values: r.hours.map(v => Math.round(v)) }],
+    xTick: i => i % 3 === 0 ? i + "h" : "", title: hourRange,
+    empty: _("Sin estudio en este periodo"), aria: _("Minutos estudiados por hora del día."),
   });
-  const names = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
   columnChart(document.querySelector("#s-weekdays .plot"), {
-    labels: names, height: 200, animate, peak: false,
-    series: [{ label: "minutos", color: "var(--accepted)", values: r.weekdays.map(v => Math.round(v)) }],
-    xTick: i => names[i], title: i => ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"][i],
-    empty: "Sin estudio en este periodo", aria: "Minutos estudiados por día de la semana.",
+    labels: weekdayShort, height: 200, animate, peak: false,
+    series: [{ label: _("minutos"), color: "var(--accepted)", values: r.weekdays.map(v => Math.round(v)) }],
+    xTick: i => weekdayShort[i].replace(".", ""), title: i => capitalize(weekdayLong[i]),
+    empty: _("Sin estudio en este periodo"), aria: _("Minutos estudiados por día de la semana."),
   });
   const dplot = document.querySelector("#s-distractions .plot");
   barList(dplot, r.targets.map(([name, count]) => ({ name, value: count, text: nf.format(count) })),
-          "Ninguna en este periodo", animate);
-  dplot.prepend(miniTiles([["Programas", nf.format(sm.distractions.app)], ["Webs", nf.format(sm.distractions.website)]]));
+          _("Ninguna en este periodo"), animate);
+  dplot.prepend(miniTiles([[_("Programas"), nf.format(sm.distractions.app)], [_("Webs"), nf.format(sm.distractions.website)]]));
   const bplot = document.querySelector("#s-breaks .plot");
-  bplot.replaceChildren(miniTiles([["Hechos", nf.format(sm.breaks.done)], ["Sin hacer", nf.format(sm.breaks.missed)]]));
-  if (!breaksTotal) bplot.append(h("div", { class: "empty" }, "Sin recordatorios en este periodo"));
+  bplot.replaceChildren(miniTiles([[_("Hechos"), nf.format(sm.breaks.done)], [_("Sin hacer"), nf.format(sm.breaks.missed)]]));
+  if (!breaksTotal) bplot.append(h("div", { class: "empty" }, _("Sin recordatorios en este periodo")));
   renderAchievements();
 }
 
@@ -963,15 +998,15 @@ function renderStudyDaily(r, animate) {
   if (!card.querySelector(".plot").hidden) {
     columnChart(card.querySelector(".plot"), {
       labels: r.daily.map(d => d.date), height: 240, animate, peak: true,
-      series: [{ label: "minutos", color: "var(--accepted)", values: r.daily.map(d => Math.round(d.minutes)) }],
+      series: [{ label: _("minutos"), color: "var(--accepted)", values: r.daily.map(d => Math.round(d.minutes)) }],
       xTick: i => (n - 1 - i) % every === 0 ? dayShort.format(parseDay(r.daily[i].date)) : "",
       title: i => dayLong.format(parseDay(r.daily[i].date)),
-      extra: i => [{ color: "transparent", value: nf.format(r.daily[i].sessions), label: r.daily[i].sessions === 1 ? "sesión" : "sesiones" }],
-      empty: "Sin estudio en este periodo", aria: "Minutos de estudio por día. Usa las flechas para recorrer los días.",
+      extra: i => [{ color: "transparent", value: nf.format(r.daily[i].sessions), label: r.daily[i].sessions === 1 ? _("sesión") : _("sesiones") }],
+      empty: _("Sin estudio en este periodo"), aria: _("Minutos de estudio por día. Usa las flechas para recorrer los días."),
     });
   }
   card.querySelector(".table-wrap").replaceChildren(table(
-    "Minutos de estudio por día", ["Día", "Minutos", "Sesiones", "Enfoque"],
+    _("Minutos de estudio por día"), [_("Día"), _("Minutos"), _("Sesiones"), _("Enfoque")],
     r.daily.filter(d => d.minutes || d.sessions).map(d => [dayShort.format(parseDay(d.date)), nf.format(Math.round(d.minutes)),
       nf.format(d.sessions), d.focus === null ? "—" : nf1.format(d.focus)])));
 }
@@ -979,12 +1014,12 @@ function renderStudyDaily(r, animate) {
 function renderAchievements() {
   const items = DATA.study.achievements;
   const done = items.filter(a => a.unlocked_at);
-  document.getElementById("s-ach-desc").textContent = done.length + " de " + items.length + " conseguidos";
+  document.getElementById("s-ach-desc").textContent = _("{done} de {total} conseguidos", { done: done.length, total: items.length });
   const grid = h("div", { class: "badges" });
   [...done.sort((a, b) => b.unlocked_at - a.unlocked_at), ...items.filter(a => !a.unlocked_at)].forEach(a => {
     const badge = h("div", { class: "badge " + (a.unlocked_at ? "unlocked" : "locked"), title: a.description });
     badge.append(h("span", { class: "ic" }, a.icon), h("b", {}, a.title),
-                 h("small", {}, a.unlocked_at ? new Date(a.unlocked_at * 1000).toLocaleDateString("es-ES") : a.description));
+                 h("small", {}, a.unlocked_at ? new Date(a.unlocked_at * 1000).toLocaleDateString(LOCALE) : a.description));
     grid.append(badge);
   });
   document.querySelector("#s-achievements .plot").replaceChildren(grid);
@@ -1006,11 +1041,11 @@ function render(animate) {
   animateNext = animate;
   const r = DATA.ranges[current];
   const first = parseDay(r.daily[0].date), last = parseDay(r.daily[r.daily.length - 1].date);
-  document.getElementById("range-label").textContent = "Del " + dayShort.format(first) + " al " + dayShort.format(last);
+  document.getElementById("range-label").textContent = _("Del {from} al {to}", { from: dayShort.format(first), to: dayShort.format(last) });
   document.getElementById("view-study").hidden = view !== "study";
   document.getElementById("view-spotify").hidden = view !== "spotify";
   document.getElementById("subject").hidden = view !== "study" || !Object.keys(DATA.study.subjects).length;
-  document.querySelector("h1").textContent = view === "study" ? "Estadísticas de estudio" : "Estadísticas de uso";
+  document.querySelector("h1").textContent = view === "study" ? _("Estadísticas de estudio") : _("Estadísticas de uso");
   if (view === "study") {
     renderStudy(studyRange(), animate);
     return;
@@ -1025,7 +1060,7 @@ function render(animate) {
 if (DATA.study) {  // pestañas Estudio / Spotify
   const views = document.getElementById("views");
   views.hidden = false;
-  for (const [id, text] of [["study", "Estudio"], ["spotify", "Spotify"]]) {
+  for (const [id, text] of [["study", _("Estudio")], ["spotify", "Spotify"]]) {
     const b = h("button", { type: "button", "aria-pressed": String(id === view) }, text);
     b.addEventListener("click", () => {
       view = id;
@@ -1036,17 +1071,19 @@ if (DATA.study) {  // pestañas Estudio / Spotify
     views.append(b);
   }
   const pick = document.getElementById("subject");
-  pick.append(h("option", { value: "" }, "Todas las asignaturas"));
-  for (const name of Object.keys(DATA.study.subjects)) pick.append(h("option", { value: name }, name));
+  pick.append(h("option", { value: "" }, _("Todas las asignaturas")));
+  for (const name of Object.keys(DATA.study.subjects)) pick.append(h("option", { value: name }, _(name)));
   pick.addEventListener("change", () => { subject = pick.value; render(true); });
 }
 
-document.getElementById("generated").textContent = "Spotify Coordinator · actualizado " +
-  dayShort.format(parseDay(DATA.generated.slice(0, 10))) + ", " + DATA.generated.slice(11);
+translateStatic();
+document.title = _(document.title);
+document.getElementById("generated").textContent = _("Spotify Coordinator · actualizado {date}, {time}", {
+  date: dayShort.format(parseDay(DATA.generated.slice(0, 10))), time: DATA.generated.slice(11) });
 
 const seg = document.getElementById("ranges");
 for (const k of keys) {
-  const b = h("button", { type: "button", "aria-pressed": String(k === current) }, k + " días");
+  const b = h("button", { type: "button", "aria-pressed": String(k === current) }, _("{n} días", { n: k }));
   b.addEventListener("click", () => {
     current = k;
     store("dashboard.range", k);
@@ -1059,7 +1096,7 @@ for (const k of keys) {
 const themeBtn = document.getElementById("theme");
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
-  themeBtn.setAttribute("aria-label", theme === "dark" ? "Cambiar a tema claro" : "Cambiar a tema oscuro");
+  themeBtn.setAttribute("aria-label", theme === "dark" ? _("Cambiar a tema claro") : _("Cambiar a tema oscuro"));
 }
 const savedTheme = store("dashboard.theme");  // si se cambió en esta página, manda eso
 applyTheme(savedTheme === "light" || savedTheme === "dark" ? savedTheme : DATA.theme === "light" ? "light" : "dark");

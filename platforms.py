@@ -18,6 +18,8 @@ from ctypes import wintypes
 from dataclasses import dataclass
 from typing import Iterable
 
+from i18n import N_
+
 log = logging.getLogger("platforms")
 
 
@@ -41,7 +43,7 @@ KNOWN_PLATFORMS = (
     Platform("moodle", "Moodle", ("moodle",)),
     Platform("canvas", "Canvas", ("canvas lms", "instructure")),
     Platform("blackboard", "Blackboard", ("blackboard",)),
-    Platform("campus", "Campus virtual", ("campus virtual", "aula virtual", "campus online",
+    Platform("campus", N_("Campus virtual"), ("campus virtual", "aula virtual", "campus online",
                                          "virtual campus")),
     Platform("meet", "Google Meet", ("google meet", "meet google com")),
 )

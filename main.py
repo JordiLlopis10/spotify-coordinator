@@ -18,6 +18,7 @@ from tkinter import messagebox
 import platforms
 import study_dialogs
 from app_identity import show_toast, use_app_identity
+from i18n import _, set_language
 from config import CONFIG_PATH, Config, load_config_or_recover, read_config, save_config
 from config_gui import ConfigGUI
 from controller import Actions, Controller
@@ -93,11 +94,17 @@ def acquire_single_instance():
     return handle
 
 
+def configured_language(path: Path = CONFIG_PATH) -> str:
+    """ui.language de config.json, sin avisos (si no se puede leer, "auto")."""
+    cfg = read_config(path) if path.exists() else None
+    return cfg.ui.language if cfg is not None else "auto"
+
+
 def already_running_notice() -> None:
     """Aviso (cuadro de Windows) al abrir el acceso directo con la app ya en marcha."""
     ctypes.windll.user32.MessageBoxW(
-        None, "Spotify Coordinator ya está en marcha.\n\nLo tienes en la bandeja del sistema, "
-        "junto al reloj (si no lo ves, pulsa la flecha ^).", APP_NAME,
+        None, _("Spotify Coordinator ya está en marcha.\n\nLo tienes en la bandeja del sistema, "
+                "junto al reloj (si no lo ves, pulsa la flecha ^)."), APP_NAME,
         0x40 | 0x10000 | 0x40000)  # MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST
 
 
@@ -134,7 +141,9 @@ def _mtime(path: Path) -> int | None:
 
 
 async def amain(files: AppFiles = AppFiles()) -> None:
+    set_language(configured_language(files.config))  # antes: el aviso de config.json dañado
     cfg, config_notice = load_config_or_recover(files.config)
+    set_language(cfg.ui.language)
     apply_log_level(cfg)
     log = logging.getLogger("main")
     loop = asyncio.get_running_loop()
@@ -207,7 +216,7 @@ async def amain(files: AppFiles = AppFiles()) -> None:
         except OSError as exc:
             log.error("No se pudo generar el dashboard: %s", exc)
             if tray is not None:
-                tray.show_notification("No se pudo generar el dashboard", str(exc))
+                tray.show_notification(_("No se pudo generar el dashboard"), str(exc))
             return
         webbrowser.open(files.dashboard.resolve().as_uri())
 
@@ -232,9 +241,9 @@ async def amain(files: AppFiles = AppFiles()) -> None:
         if icon.start():
             return icon
         ui.call(lambda root: messagebox.showwarning(
-            APP_NAME, "No se pudo crear el icono de la bandeja del sistema.\n\n"
-            "La aplicación sigue funcionando con el botón flotante y los atajos de teclado. "
-            "Los detalles están en el log.", parent=root))
+            APP_NAME, _("No se pudo crear el icono de la bandeja del sistema.\n\n"
+                        "La aplicación sigue funcionando con el botón flotante y los atajos de "
+                        "teclado. Los detalles están en el log."), parent=root))
         return None
 
     def register_hotkeys(current: Config) -> None:
@@ -245,9 +254,9 @@ async def amain(files: AppFiles = AppFiles()) -> None:
             bindings[current.hotkeys.dnd] = toggle_dnd
         taken = [combo for combo, ok in hotkeys.start(bindings).items() if not ok]
         if taken and tray is not None:
-            tray.show_notification("Atajo no disponible",
-                                   f"{', '.join(map(format_hotkey, taken))}: ya lo usa otro "
-                                   "programa. Cámbialo en Configuración → Avanzado.")
+            tray.show_notification(_("Atajo no disponible"),
+                                   _("{keys}: ya lo usa otro programa. Cámbialo en Configuración "
+                                     "→ Avanzado.").format(keys=", ".join(map(format_hotkey, taken))))
 
     # ---- recarga en caliente ------------------------------------------------------
     def reconfigure(new: Config) -> None:
@@ -260,7 +269,9 @@ async def amain(files: AppFiles = AppFiles()) -> None:
         apply_log_level(new)
         controller.update_config(new)
         watcher.update_config(new)
-        ui.configure(text=new.button_text, position=new.ui.button_position,
+        if new.ui.language != old.ui.language:
+            set_language(new.ui.language)  # al momento: los textos se piden al mostrarlos
+        ui.configure(text=_(new.button_text), position=new.ui.button_position,
                      animation=new.ui.animation)
         if new.statistics.enabled:
             stats.enable()
@@ -287,7 +298,7 @@ async def amain(files: AppFiles = AppFiles()) -> None:
     controller: Controller
     watcher: MediaWatcher
     ui = ButtonUI(
-        cfg.button_text,
+        _(cfg.button_text),  # el texto por defecto también se traduce
         on_click=lambda: loop.call_soon_threadsafe(
             lambda: controller.button_clicked(time.monotonic())),
         on_close=lambda: loop.call_soon_threadsafe(
@@ -394,8 +405,8 @@ async def amain(files: AppFiles = AppFiles()) -> None:
         study_error[:] = [text, now]
         log.error("Error en el asistente de estudio (la app sigue): %s", text, exc_info=exc)
         if first:
-            notify("Asistente de estudio", "Algo falló; el resto de la app sigue. "
-                                           "Los detalles están en spotify_coordinator.log.")
+            notify(_("Asistente de estudio"), _("Algo falló; el resto de la app sigue. Los "
+                                                "detalles están en spotify_coordinator.log."))
 
     async def detect_class() -> None:
         """¿Hay una clase? Datos del vídeo + ventanas del navegador o de Zoom/Teams."""
@@ -411,7 +422,7 @@ async def amain(files: AppFiles = AppFiles()) -> None:
         except (OSError, RuntimeError) as exc:
             log.error("No se pudo acceder a los controles multimedia de Windows (%s); "
                       "reintento en %.0f s", exc, WATCHER_RETRY_SECONDS)
-            set_error("No se puede acceder a los controles multimedia de Windows")
+            set_error(_("No se puede acceder a los controles multimedia de Windows"))
             return False
         set_error(None)
         return True
@@ -483,6 +494,7 @@ def main() -> int:
     setup_logging()
     install_excepthooks()
     log = logging.getLogger("main")
+    set_language(configured_language())
     if acquire_single_instance() is None:
         log.error("Ya hay otra instancia en ejecución.")
         if "--shortcut" in sys.argv:  # doble clic en el acceso directo: que se note algo

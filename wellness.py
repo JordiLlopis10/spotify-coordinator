@@ -14,17 +14,18 @@ from dataclasses import dataclass
 from typing import Callable
 
 from config import BREAK_KINDS, WellnessSettings
+from i18n import N_
 
 ANSWER_SECONDS = 120.0   # sin respuesta en este tiempo -> no hecho
 GAP_SECONDS = 60.0       # entre dos recordatorios seguidos
 OUTCOMES = ("done", "snoozed", "missed")
 
-MESSAGES = {
-    "eye": ("Descansa la vista",
-            "Regla 20-20-20: mira algo a unos 6 metros durante 20 segundos."),
-    "posture": ("Muévete un poco",
-                "Levántate, estira cuello y hombros y camina un par de minutos."),
-    "hydration": ("Hora de beber agua", "Bebe un vaso de agua."),
+MESSAGES = {  # se traducen al mostrarlos
+    "eye": (N_("Descansa la vista"),
+            N_("Regla 20-20-20: mira algo a unos 6 metros durante 20 segundos.")),
+    "posture": (N_("Muévete un poco"),
+                N_("Levántate, estira cuello y hombros y camina un par de minutos.")),
+    "hydration": (N_("Hora de beber agua"), N_("Bebe un vaso de agua.")),
 }
 
 

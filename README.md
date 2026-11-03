@@ -11,7 +11,8 @@ Para estudiar con vídeos en Windows. Vigila las sesiones multimedia de Windows 
   las sesiones puede bloquear programas y webs que distraen y recordarte descansar. Lleva
   objetivos, rachas, 27 logros y un dashboard de estadísticas.
 
-**Cómo se usa todo, paso a paso: [GUIA.md](GUIA.md).**
+**Cómo se usa todo, paso a paso: [GUIA.md](GUIA.md).** · *English: [README.en.md](README.en.md),
+[GUIDE.md](GUIDE.md).*
 
 ## Instalación (Windows 10/11, Python 3.9–3.13)
 
@@ -56,6 +57,8 @@ avisa de que está en la bandeja. Para cerrarla: icono de la bandeja → **Salir
 - **No molestar**: sin botón durante un rato (hasta que termine el vídeo, 15/30/60 min, otra
   duración u hora). Desde la bandeja, con clic derecho en el botón o con un atajo. Sobrevive a
   reiniciar la app.
+- **Idioma**: español o inglés en toda la app (bandeja, avisos, ventanas y dashboard). Por
+  defecto, el de Windows; se cambia en Configuración → General → Idioma, sin reiniciar.
 - **Configuración**: Ctrl+Alt+S o bandeja → Configuración…, con el mismo estilo que el
   dashboard. Secciones: General, Estudio, Bloqueo, Bienestar, Objetivos, Tiempos, Animación,
   Aplicaciones, Estadísticas, Avanzado y Privacidad. Los errores se marcan al escribir y los
@@ -83,6 +86,7 @@ en la **[guía de uso](GUIA.md)**.
 | `button_text` | ▶ Reanudar Spotify | texto del botón (una línea, hasta 60 caracteres) |
 | `ui.button_position` | bottom_left | `bottom_left`, `bottom_right`, `top_left`, `top_right` |
 | `ui.theme` | dark | `dark` o `light`: ventana de configuración, diálogos y dashboard |
+| `ui.language` | auto | `auto` (el idioma de Windows), `es` o `en`: toda la app |
 | `ui.animation.type` | fade_slide | `none`, `fade`, `slide`, `fade_slide` |
 | `ui.animation.duration_ms` | 300 | de 100 a 2000 |
 | `ui.animation.enabled` | true | false = aparece y desaparece sin animar |

@@ -51,3 +51,17 @@ def _schtasks_without_the_real_task(*args):
 
 
 _db._schtasks = _schtasks_without_the_real_task
+
+
+# ---- idioma: los tests esperan los textos en español -----------------------------------------------
+# «Automático» sería el idioma de Windows del PC que pasa los tests: aquí es siempre español, y
+# tras cada test se vuelve al español (un test que cambia a inglés no afecta a los siguientes).
+import i18n as _i18n
+import pytest as _pytest
+
+
+@_pytest.fixture(autouse=True)
+def _spanish_by_default(monkeypatch):
+    monkeypatch.setattr(_i18n, "system_language", lambda: "es")
+    yield
+    _i18n.set_language("es")

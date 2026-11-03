@@ -15,6 +15,7 @@ estadísticas). Para instalarla y para la referencia de `config.json`, mira el
 - [El dashboard](#el-dashboard)
 - [Privacidad y tus datos](#privacidad-y-tus-datos)
 - [Si vienes de la v1](#si-vienes-de-la-v1)
+- [Idioma](#idioma)
 - [Problemas frecuentes](#problemas-frecuentes)
 
 ---
@@ -305,7 +306,7 @@ En **Configuración → Privacidad**:
 
 No tienes que hacer nada especial:
 
-1. Actualiza los ficheros de la app y reinstala las dependencias (hay dos nuevas, `psutil` y
+1. Actualiza los ficheros de la app y reinstala las dependencias (hay nuevas, como `psutil` y
    `pywebview`):
 
    ```powershell
@@ -319,6 +320,18 @@ tal cual: no se migra ni se reescribe nada. Las opciones nuevas toman su valor p
 el asistente de estudio empieza **apagado**: la app se comporta igual que antes hasta que lo
 enciendas. Los datos de estudio se añaden a los mismos ficheros y no cambian tus estadísticas
 de Spotify.
+
+---
+
+## Idioma
+
+La app está en español y en inglés: bandeja, avisos, ventanas, recordatorios, logros y
+dashboard. Al principio usa el idioma de Windows (español si Windows está en español, de
+cualquier país; si no, inglés). Para cambiarlo: **Configuración → General → Idioma**
+(Automático, Español o English). Se aplica al guardar, sin reiniciar.
+
+Las fechas y los números siguen el idioma elegido. Tus asignaturas, temas y el texto del botón
+se quedan como los escribiste (el texto del botón por defecto sí se traduce).
 
 ---
 

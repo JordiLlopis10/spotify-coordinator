@@ -63,7 +63,7 @@ def wait_for(check, timeout=5.0, what="la condición"):
 def base_config(**overrides):
     data = {"wait_seconds": 1, "debounce_seconds": 0.5, "button_timeout_seconds": 60,
             "poll_seconds": 1, "show_notifications": False, "hotkeys": HOTKEYS,
-            "ui": {"button_position": "top_right",
+            "ui": {"button_position": "top_right", "language": "es",
                    "animation": {"type": "fade_slide", "duration_ms": 200}}}
     data.update(overrides)
     return json.dumps(data, indent=2)

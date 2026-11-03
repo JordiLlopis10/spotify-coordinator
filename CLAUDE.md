@@ -202,7 +202,18 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
   AppUserModelID propio registrado en HKCU, `app.ico`/`app.png` (generados), icono en las
   ventanas Tk y en la de pywebview (`window.native.Icon`), y `show_toast()` (notificación
   WinRT): los avisos clásicos de Shell_NotifyIcon salen siempre como «Python».
-- `README.md` (resumen, instalación, referencia de `config.json`) y `GUIA.md` (guía de uso
+- `i18n.py` — español e inglés al estilo gettext: `_("texto en español")` devuelve la
+  traducción de `locales/en.json` (o el mismo texto); `N_()` marca constantes que se traducen
+  al mostrarlas; `plural(n, "{n} día", "{n} días")`; huecos con nombre y `.format()`, nunca
+  f-strings en textos de interfaz. `ui.language` = auto/es/en. Las páginas reciben el catálogo
+  (`page_strings()`: settings `load()` y `DATA.i18n` del dashboard) y usan una `_()` igual en
+  JS; lo fijo de settings.html lleva `data-i18n`, el dashboard traduce sus textos fijos solo.
+  El menú de la bandeja son funciones (`tr()`): cambia de idioma sin reiniciar. Los datos
+  («Sin categoría», el texto del botón por defecto) se guardan en español y se traducen al
+  mostrarlos. Al añadir un texto de interfaz: márcalo y añade su traducción a en.json
+  (`tests/test_i18n.py` falla si falta). El log no se traduce. En los tests «auto» es español.
+- `README.md`/`README.en.md` (resumen, instalación, referencia de `config.json`) y
+  `GUIA.md`/`GUIDE.md` (guía de uso
   en español: sesiones, bloqueo y su permiso, logros, problemas frecuentes). Mantenerlas
   al día con lo que cambie la app.
 - `install_startup.py` — acceso directo en Startup, o en el escritorio con `--desktop`
@@ -240,7 +251,7 @@ Flujo: eventos WinRT (otros hilos) → `call_soon_threadsafe` → `MediaWatcher.
 
 ## Comandos
 ```powershell
-.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 775 a 03/11/2026)
+.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 810 a 03/11/2026, cobertura 94 %)
 .\.venv\Scripts\python -m pytest -q -m "not visual and not e2e"   # rápido
 .\.venv\Scripts\python -m pytest -q --cov    # cobertura (.coveragerc)
 .\run.bat --debug                            # ejecutar con logs detallados
