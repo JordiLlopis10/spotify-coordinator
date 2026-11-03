@@ -323,13 +323,16 @@ real; donde el diseño y este plan difieran, manda este plan.
 
 ### Fase 7 — Pruebas de punta a punta
 
-- [ ] 24. Tests e2e (marca `e2e`, como en la v1)
-  - [ ] 24.1 Sesión automática completa con plataforma detectada y asignatura elegida
-  - [ ] 24.2 Sesión manual desde la bandeja con bloqueo de una app real de prueba
-  - [ ] 24.3 Recordatorio, posponer y No molestar
-  - [ ] 24.4 Logros, racha y objetivo (adelantando el reloj, como en la v1)
-  - [ ] 24.5 Recuperación tras cerrar la app con una sesión en marcha
+- [x] 24. Tests e2e (marca `e2e`, como en la v1)
+  - [x] 24.1 Sesión automática completa con plataforma detectada y asignatura elegida
+  - [x] 24.2 Sesión manual desde la bandeja con bloqueo de una app real de prueba
+  - [x] 24.3 Recordatorio, posponer y No molestar
+  - [x] 24.4 Logros, racha y objetivo (adelantando el reloj, como en la v1)
+  - [x] 24.5 Recuperación tras cerrar la app con una sesión en marcha
     - _Requisitos: todos_
+    - _Nota: en `test_e2e.py` (24.1 `test_study_session_end_to_end`; 24.2-24.5 al final). La
+      bandeja usa el reloj real y el asistente el de main (adelantable): por eso el No
+      molestar del test es «Hasta que termine el vídeo» y la racha se mira en la bandeja._
 
 ### Fase 8 — Documentación
 
