@@ -91,6 +91,7 @@ class RunningApp:
             monkeypatch.setattr(main.messagebox, name, lambda title, text, _n=name, **kw:
                                 self.dialogs.append((_n, title, text)))
         self.notices = []  # notificaciones de la bandeja (aunque estén desactivadas)
+        monkeypatch.setattr(main, "show_toast", lambda title, message: True)  # nada en pantalla
         real_notify = main.SystemTrayIcon.show_notification
         monkeypatch.setattr(main.SystemTrayIcon, "show_notification",
                             lambda tray, title, message: (self.notices.append((title, message)),

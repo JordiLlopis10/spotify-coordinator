@@ -289,6 +289,20 @@
   .dialog h3 { margin: 0 0 6px; font-size: 17px; }
   .dialog p { margin: 0 0 18px; color: var(--text-2); }
   .dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; }
+  .dialog.picker { width: min(560px, calc(100% - 32px)); }
+  .picker .search { width: 100%; margin-bottom: 10px; }
+  .picker-list { max-height: min(340px, 50vh); overflow-y: auto; border: 1px solid var(--border); border-radius: 12px; margin-bottom: 16px; }
+  .prog { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px 12px; cursor: pointer; }
+  .prog + .prog { border-top: 1px solid var(--border); }
+  .prog:hover { background: var(--surface-2); }
+  .prog img, .prog .ph { width: 28px; height: 28px; border-radius: 6px; }
+  .prog .ph { display: grid; place-items: center; background: var(--surface-3); color: var(--text-2); font-weight: 600; }
+  .prog b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .prog small { display: block; color: var(--text-3); font-size: 12px; }
+  .prog small .open { color: var(--accent); font-weight: 600; }
+  .picker-empty { padding: 28px 16px; text-align: center; color: var(--text-3); }
+  .picker .buttons .ghost { margin-right: auto; }
+  .chip img { width: 18px; height: 18px; border-radius: 4px; margin-left: -6px; }
   .toast {
     position: fixed; right: 20px; bottom: 84px; z-index: 30; max-width: 380px; padding: 12px 16px; border-radius: 12px;
     background: var(--surface); border: 1px solid var(--border-strong); box-shadow: 0 16px 40px -16px rgba(0,0,0,.6);
@@ -327,6 +341,13 @@
 <div class="modal" id="modal" hidden><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
   <h3 id="modal-title"></h3><p id="modal-text"></p>
   <div class="buttons"><button class="btn" id="modal-no" type="button"></button><button class="btn primary" id="modal-yes" type="button"></button></div>
+</div></div>
+<div class="modal" id="picker" hidden><div class="dialog picker" role="dialog" aria-modal="true" aria-labelledby="picker-title">
+  <h3 id="picker-title">Elegir programas</h3>
+  <p>Marca los que no se podrán abrir durante las sesiones de estudio. Los que tienes abiertos salen primero.</p>
+  <input class="input search" id="picker-search" type="search" placeholder="Buscar…" aria-label="Buscar programa" autocomplete="off">
+  <div class="picker-list" id="picker-list" role="list"></div>
+  <div class="buttons"><button class="btn ghost" id="picker-file" type="button">Buscar un .exe…</button><button class="btn primary" id="picker-done" type="button">Hecho</button></div>
 </div></div>
 <div class="toast" id="toast" role="status"></div>
 
@@ -461,7 +482,8 @@ const SECTIONS = [
   ]},
 ];
 
-const S = { init: null, form: null, saved: null, errors: {}, section: "general", capturing: null };
+const S = { init: null, form: null, saved: null, errors: {}, section: "general", capturing: null,
+            programs: null, programsLoading: null };
 const api = () => window.pywebview.api;
 const $ = id => document.getElementById(id);
 function h(tag, attrs, text) {
@@ -609,17 +631,14 @@ function control(row) {
     }
     case "chips": {
       const box = chipList(() => S.form[key], list => set(key, list),
-                           { lower: row.lower !== false, placeholder: row.placeholder || "Añadir app…", id: "f-" + key });
+                           { lower: row.lower !== false, placeholder: row.placeholder || "Añadir app…", id: "f-" + key,
+                             icon: row.pick ? programIcon : null });
       if (!row.pick) return box;
       const wrap = h("div");
       const pick = h("button", { class: "btn add-btn", type: "button" }, "Elegir programa…");
-      pick.addEventListener("click", async () => {
-        const r = await api().pick_exe();
-        if (r.cancelled) return;
-        if (!r.ok) { toast(r.message); return; }
-        if (!S.form[key].includes(r.name)) set(key, [...S.form[key], r.name], true);
-      });
+      pick.addEventListener("click", () => openPicker(key));
       wrap.append(box, pick);
+      if (!S.programsLoading) loadPrograms().then(() => { const b = $("f-" + key); if (b) b.redraw(); });
       return wrap;
     }
     case "hotkey": {
@@ -651,6 +670,8 @@ function chipList(get, change, opts) {
     box.replaceChildren();
     get().forEach((value, i) => {
       const chip = h("span", { class: "chip" });
+      const src = opts.icon && opts.icon(value);
+      if (src) chip.append(h("img", { src, alt: "" }));
       chip.append(document.createTextNode(value));
       const x = h("button", { type: "button", "aria-label": "Quitar " + value, title: "Quitar" }, "×");
       x.addEventListener("click", () => { const list = get().slice(); list.splice(i, 1); change(list); draw(); });
@@ -674,9 +695,76 @@ function chipList(get, change, opts) {
     box.append(input);
   };
   draw();
+  box.redraw = draw;
   box.addEventListener("click", e => { if (e.target === box) box.querySelector("input").focus(); });
   return box;
 }
+
+// ---- elegir programas de una lista (Bloqueo) ------------------------------------------------------
+function loadPrograms() {  // una vez por ventana: la primera tarda unos segundos
+  if (!S.programsLoading) S.programsLoading = api().list_programs()
+    .then(r => (S.programs = (r && r.programs) || []))
+    .catch(() => (S.programs = []));
+  return S.programsLoading;
+}
+function programIcon(name) {
+  const p = (S.programs || []).find(p => p.name === name);
+  return p ? p.icon : "";
+}
+
+async function openPicker(key) {
+  const list = $("picker-list"), search = $("picker-search");
+  const toggle = (name, on) => {
+    const now = S.form[key].filter(n => n !== name);
+    set(key, on ? [...now, name] : now);
+    const box = $("f-" + key);
+    if (box) box.redraw();
+  };
+  const paint = () => {
+    const q = search.value.trim().toLowerCase();
+    const chosen = new Set(S.form[key]);
+    const items = S.programs.filter(p => !q || p.title.toLowerCase().includes(q) || p.name.includes(q));
+    list.replaceChildren();
+    if (!items.length) {
+      list.append(h("div", { class: "picker-empty" }, S.programs.length
+        ? "Ningún programa coincide. Puedes escribir su nombre (p. ej. juego.exe) o usar «Buscar un .exe…»."
+        : "No se pudo leer la lista de programas. Usa «Buscar un .exe…»."));
+      return;
+    }
+    for (const p of items) {
+      const row = h("label", { class: "prog", role: "listitem" });
+      row.append(p.icon ? h("img", { src: p.icon, alt: "" }) : h("span", { class: "ph" }, p.title.slice(0, 1).toUpperCase()));
+      const text = h("span");
+      const sub = h("small");
+      if (p.running) sub.append(h("span", { class: "open" }, "Abierto ahora"), document.createTextNode(" · "));
+      sub.append(document.createTextNode(p.name));
+      text.append(h("b", {}, p.title), sub);
+      const sw = h("span", { class: "switch" });
+      const input = h("input", { type: "checkbox", role: "switch", "aria-label": "Bloquear " + p.title });
+      input.checked = chosen.has(p.name);
+      input.addEventListener("change", () => toggle(p.name, input.checked));
+      sw.append(input, h("span"));
+      row.append(text, sw);
+      list.append(row);
+    }
+  };
+  $("picker").hidden = false;
+  search.value = "";
+  search.oninput = paint;
+  $("picker-done").onclick = closePicker;
+  $("picker-file").onclick = async () => {
+    closePicker();
+    const r = await api().pick_exe();
+    if (r.cancelled) return;
+    if (!r.ok) { toast(r.message); return; }
+    if (!S.form[key].includes(r.name)) toggle(r.name, true);
+  };
+  if (S.programs === null) list.replaceChildren(h("div", { class: "picker-empty" }, "Buscando los programas del PC…"));
+  search.focus();
+  await loadPrograms();
+  if (!$("picker").hidden) paint();
+}
+function closePicker() { $("picker").hidden = true; }
 
 // ---- tarjetas de la v2.0 -------------------------------------------------------------------------
 function errorRow(key, ...children) {
@@ -1096,6 +1184,7 @@ $("defaults").addEventListener("click", () => {
 document.addEventListener("keydown", e => {
   if (S.capturing) return;
   if (!$("modal").hidden && e.key === "Escape") { $("modal-no").click(); return; }
+  if (!$("picker").hidden) { if (e.key === "Escape") closePicker(); return; }
   if (e.key === "Escape" && $("modal").hidden) cancel();
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (!$("save").disabled) save(true); }
 });

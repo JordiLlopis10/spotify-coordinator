@@ -41,6 +41,8 @@ PROTECTED = frozenset({
     "msmpeng.exe", "securityhealthservice.exe", "smartscreen.exe", "taskmgr.exe", "logonui.exe",
     "lockapp.exe", "userinit.exe", "dllhost.exe", "wmiprvse.exe", "consent.exe",
     "python.exe", "pythonw.exe",  # esta app (y su lanzador)
+    "powershell.exe", "schtasks.exe",  # los usa la app (bloqueo de webs, lista de programas)
+    "applicationframehost.exe", "systemsettings.exe",
 })
 COUNT_EVERY = 60.0  # una app que se reabre sola cuenta como un intento por minuto
 

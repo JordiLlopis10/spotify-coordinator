@@ -19,8 +19,7 @@ HERE = Path(__file__).resolve().parent
 STARTUP = Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Startup"
 LINK = STARTUP / "SpotifyVideoCoordinator.lnk"
 DESKTOP_NAME = "Spotify Coordinator.lnk"
-ICON = HERE / "app.ico"
-ICON_SIZES = [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
+ICON = HERE / "app.ico"  # = app_identity.ICON_ICO
 
 
 def pythonw() -> Path:
@@ -38,11 +37,10 @@ def desktop_dir() -> Path:
     return Path(out.stdout.strip())
 
 
-def write_icon(path: Path = ICON) -> Path:
-    from system_tray import make_app_icon
+def write_icon() -> Path:
+    from app_identity import app_icon
 
-    make_app_icon(256).save(path, format="ICO", sizes=ICON_SIZES)
-    return path
+    return app_icon()
 
 
 def create(link: Path, shortcut_flag: bool = False) -> None:

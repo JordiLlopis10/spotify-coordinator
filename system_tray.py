@@ -208,7 +208,8 @@ class SystemTrayIcon:
                  icon_factory: Callable[..., Any] = pystray.Icon,
                  study_status: Callable[[], Any] | None = None,
                  on_start_study: Callable[[str, str], None] | None = None,
-                 on_end_study: Callable[[], None] | None = None) -> None:
+                 on_end_study: Callable[[], None] | None = None,
+                 toast: Callable[[str, str], bool] | None = None) -> None:
         """`ask_dnd(modo)` abre el diálogo de "Otra duración…"/"Hasta las…" (sin él, no se
         ofrecen). Los callbacks se llaman desde el hilo de pystray.
 
@@ -216,6 +217,7 @@ class SystemTrayIcon:
         activado el menú ofrece empezar y terminar sesiones."""
         self._study = study_status or (lambda: None)
         self._on_start_study = on_start_study
+        self._toast = toast  # aviso con el nombre de la app; sin él (o si falla), el de pystray
         self._on_end_study = on_end_study
         self._dnd = dnd
         self._on_config, self._on_stats, self._on_exit = on_config, on_stats, on_exit
@@ -384,13 +386,13 @@ class SystemTrayIcon:
             icon.title = title
             self._rebuild_menu(icon)
             if notice:
-                icon.notify(notice[1], notice[0])
+                self._notify(icon, notice[0], notice[1])
 
         self._in_tray_thread(apply)
 
     def show_notification(self, title: str, message: str) -> None:
         if self.notifications:
-            self._in_tray_thread(lambda icon: icon.notify(message, title))
+            self._in_tray_thread(lambda icon: self._notify(icon, title, message))
 
     # ---- menú -----------------------------------------------------------
     def build_menu(self) -> pystray.Menu:
@@ -477,4 +479,8 @@ class SystemTrayIcon:
 
     def _show_status(self) -> None:
         text = status_text(*self._status_args())
-        self._in_tray_thread(lambda icon: icon.notify(text, APP_NAME))
+        self._in_tray_thread(lambda icon: self._notify(icon, APP_NAME, text))
+
+    def _notify(self, icon: Any, title: str, message: str) -> None:
+        if self._toast is None or not self._toast(title, message):
+            icon.notify(message, title)

@@ -137,8 +137,12 @@ ellas no se toca nada.
 
 ### Programas
 
-Añade el nombre del programa (`discord.exe`, `steam.exe`…) o usa **Elegir programa…**. Si lo
-abres durante una sesión, se cierra en un par de segundos (**Comprobar cada**) y sale un aviso.
+Pulsa **Elegir programa…**: sale la lista de los programas del PC (los del menú Inicio y los que
+tienes abiertos, que salen primero), cada uno con su icono y un buscador. Marca los que quieras
+bloquear. Si alguno no está, escribe su nombre (`juego.exe`) o usa **Buscar un .exe…**.
+
+Si abres uno durante una sesión, se cierra en un par de segundos (**Comprobar cada**) y sale un
+aviso.
 Los programas del sistema (explorador, servicios de Windows…) y la propia app nunca se cierran,
 aunque estén en la lista.
 

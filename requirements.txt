@@ -2,6 +2,8 @@ winrt-runtime>=3.2,<4
 winrt-Windows.Foundation>=3.2,<4
 winrt-Windows.Foundation.Collections>=3.2,<4
 winrt-Windows.Media.Control>=3.2,<4
+winrt-Windows.UI.Notifications>=3.2,<4   # avisos con el nombre y el icono de la app
+winrt-Windows.Data.Xml.Dom>=3.2,<4
 Pillow>=10,<12
 pystray==0.19.5
 pywebview>=6.2,<7        # ventana de configuración (usa Edge WebView2)

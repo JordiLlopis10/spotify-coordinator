@@ -26,6 +26,8 @@ from typing import Any
 
 import distraction_blocker
 import platforms
+import programs
+from app_identity import app_icon, use_app_identity
 from config import (CONFIG_PATH, HOTKEY_DND_MODES, LIMITS, LOG_LEVELS, MAX_BUTTON_TEXT,
                     MAX_DURATION_MS, MIN_DURATION_MS, Config, clean_exe, load_config,
                     save_config)
@@ -73,6 +75,7 @@ class SettingsApi:
         self._events_path, self._db_path = Path(events_path), Path(db_path)
         self._dashboard_path = Path(dashboard_path)
         self._study_state_path = Path(study_state_path)
+        self._programs: list[dict[str, Any]] | None = None  # list_programs(), una vez
         self._hosts = distraction_blocker.HostsBlocker(request_path, result_path)
         self._stats_manager: StatisticsManager | None = None
         self._window: Any = None
@@ -226,6 +229,13 @@ class SettingsApi:
         return {"ok": installed == install, "installed": installed,
                 "message": "Windows no confirmó el cambio (¿se canceló el aviso?)"}
 
+    def list_programs(self) -> dict[str, Any]:
+        """Programas para elegir qué bloquear (menú Inicio + abiertos), con nombre e icono. Se
+        leen una vez por ventana: la primera tarda unos segundos."""
+        if self._programs is None:
+            self._programs = [p.to_dict() for p in programs.list_programs()]
+        return {"ok": True, "programs": self._programs}
+
     def pick_exe(self) -> dict[str, Any]:
         import webview
 
@@ -350,14 +360,26 @@ def page_html(theme: str) -> str:
     return html.replace('data-theme="dark"', f'data-theme="{theme}"', 1)  # theme ∈ THEMES
 
 
+def _use_app_icon(window: Any) -> None:
+    """La ventana de pywebview (WinForms) llevaría el icono de pythonw.exe: el de la app."""
+    try:
+        from System.Drawing import Icon  # pythonnet, lo usa pywebview en Windows
+
+        window.native.Icon = Icon(str(app_icon()))
+    except Exception as exc:  # noqa: BLE001 - solo es el icono
+        log.debug("Sin el icono de la app en la ventana: %s", exc)
+
+
 def run(api: SettingsApi) -> None:
     import webview
 
+    use_app_identity()
     theme = load_config(api._config_path).ui.theme
     api._window = webview.create_window(
         TITLE, html=page_html(theme), js_api=api, width=SIZE[0], height=SIZE[1],
         min_size=MIN_SIZE, background_color=BACKGROUND.get(theme, BACKGROUND["dark"]),
         frameless=True, easy_drag=False)  # barra de título propia (la nativa sale con el color de Windows)
+    api._window.events.before_show += lambda: _use_app_icon(api._window)
     webview.start()
 
 

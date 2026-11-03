@@ -413,3 +413,24 @@ def test_app_icon_is_the_dashboard_logo():
     assert img.getpixel((32, 32))[:3] == (255, 255, 255)  # el ▶ blanco
     green, violet = img.getpixel((14, 14)), img.getpixel((50, 50))
     assert green[1] > green[2] and violet[2] > violet[1]  # degradado verde → violeta
+
+
+def test_notices_use_the_windows_toast_and_fall_back(tmp_path):
+    """Los avisos salen como notificación de Windows (con el nombre de la app); si no se puede,
+    con el aviso clásico de la bandeja."""
+    toasts, ok = [], [True]
+
+    def toast(title, message):
+        toasts.append((title, message))
+        return ok[0]
+
+    e = Env(tmp_path, toast=toast)
+    assert e.tray.start()
+    try:
+        e.tray.show_notification("App bloqueada", "discord.exe")
+        assert toasts == [("App bloqueada", "discord.exe")] and e.icon.notifications == []
+        ok[0] = False
+        e.tray.show_notification("Otra", "vez")
+        assert e.icon.notifications == [("Otra", "vez")]
+    finally:
+        e.tray.stop()

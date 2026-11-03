@@ -17,6 +17,7 @@ from tkinter import messagebox
 
 import platforms
 import study_dialogs
+from app_identity import show_toast, use_app_identity
 from config import CONFIG_PATH, Config, load_config_or_recover, read_config, save_config
 from config_gui import ConfigGUI
 from controller import Actions, Controller
@@ -225,7 +226,8 @@ async def amain(files: AppFiles = AppFiles()) -> None:
                               study_status=lambda: study.status,
                               on_start_study=lambda subject, topic: loop.call_soon_threadsafe(
                                   lambda: study.start_session(subject, topic, manual=True)),
-                              on_end_study=lambda: loop.call_soon_threadsafe(study.end_session))
+                              on_end_study=lambda: loop.call_soon_threadsafe(study.end_session),
+                              toast=show_toast)
         icon.config_shortcut = format_hotkey(current.hotkeys.config)
         if icon.start():
             return icon
@@ -486,6 +488,7 @@ def main() -> int:
         if "--shortcut" in sys.argv:  # doble clic en el acceso directo: que se note algo
             already_running_notice()
         return 1
+    use_app_identity()  # su nombre e icono (no los de Python) en Windows y en los avisos
     try:
         asyncio.run(amain())
     except KeyboardInterrupt:

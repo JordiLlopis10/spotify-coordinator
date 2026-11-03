@@ -194,6 +194,14 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
 - `dnd_dialogs.py` — diálogos de "Otra duración…" (minutos) y "Hasta las…" (acepta 18:30, 9.05, 18h).
 - Plan y estado por tareas en `.kiro/specs/enhanced-features-pack/tasks.md` (fases 1-9 y tarea 25 hechas).
 - Relojes: `Controller` usa `time.monotonic()`; DND y estadísticas usan `time.time()` (se persisten).
+- `programs.py` — programas para elegir en Bloqueo: accesos del menú Inicio + procesos con
+  ventana, con nombre e icono (PowerShell con -EncodedCommand: con «-Command -» los bloques
+  de varias líneas fallan en silencio). Sin los de `PROTECTED`, la carpeta de Windows ni
+  instaladores. Solo se muestra; se guarda el nombre del .exe.
+- `app_identity.py` — la app ante Windows con su nombre e icono, no los de Python:
+  AppUserModelID propio registrado en HKCU, `app.ico`/`app.png` (generados), icono en las
+  ventanas Tk y en la de pywebview (`window.native.Icon`), y `show_toast()` (notificación
+  WinRT): los avisos clásicos de Shell_NotifyIcon salen siempre como «Python».
 - `README.md` (resumen, instalación, referencia de `config.json`) y `GUIA.md` (guía de uso
   en español: sesiones, bloqueo y su permiso, logros, problemas frecuentes). Mantenerlas
   al día con lo que cambie la app.

@@ -23,7 +23,12 @@ const CALLS = {
   load: async () => LOAD,
   validate: async () => ({}),
   task_status: async () => ({installed: true}),
+  list_programs: async () => ({ok: true, programs: PROGRAMS}),
 };
+const PROGRAMS = [
+  {name: "discord.exe", title: "Discord", icon: "data:image/png;base64,iVBORw0KGgo=", running: true},
+  {name: "steam.exe", title: "Steam", icon: "", running: false},
+];
 window.pywebview = {api: new Proxy({}, {get: (_, name) => CALLS[name] || (async () => ({}))})};
 </script>"""
 
@@ -98,3 +103,29 @@ def test_turning_something_off_never_touches_the_main_switch(tmp_path):
 """ + OUT % "{enabled: S.form.blocking_enabled, websites: S.form.block_websites}"
     out, _dom, console = run_page(tmp_path, cfg, steps)
     assert console == [] and out == {"enabled": False, "websites": False}
+
+
+def test_programs_are_chosen_from_a_list(tmp_path):
+    """«Elegir programa…» abre la lista (con icono y si está abierto); marcar uno lo añade, con
+    su icono en la lista de bloqueados, y Escape cierra la lista sin cerrar la ventana."""
+    cfg = Config(blocking=BlockingSettings(enabled=True))
+    steps = """
+  document.querySelectorAll("#nav button")[2].click();
+  document.querySelector(".add-btn").click();
+  await new Promise(r => setTimeout(r, 50));
+  const rows = [...document.querySelectorAll("#picker-list .prog")];
+  const texts = rows.map(r => r.textContent);
+  rows[1].querySelector("input").click();  // Steam
+  const s = document.getElementById("picker-search");
+  s.value = "disc"; s.dispatchEvent(new Event("input"));
+  const filtered = document.querySelectorAll("#picker-list .prog").length;
+  document.querySelector("#picker-list .prog input").click();  // Discord
+  document.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape"}));
+""" + OUT % """{texts, filtered, apps: S.form.blocked_apps, closed: document.getElementById("picker").hidden,
+     chipIcons: [...document.querySelectorAll("#f-blocked_apps .chip img")].length}"""
+    out, _dom, console = run_page(tmp_path, cfg, steps)
+    assert console == []
+    # sin icono, su inicial
+    assert out["texts"] == ["DiscordAbierto ahora · discord.exe", "SSteamsteam.exe"]
+    assert out["filtered"] == 1 and out["apps"] == ["steam.exe", "discord.exe"]
+    assert out["closed"] is True and out["chipIcons"] == 1  # Steam no tiene icono
