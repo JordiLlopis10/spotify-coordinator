@@ -336,10 +336,12 @@ real; donde el diseño y este plan difieran, manda este plan.
 
 ### Fase 8 — Documentación
 
-- [ ] 25. README y guía de uso en español: sesiones, asignaturas, bloqueo (con la tarea de
+- [x] 25. README y guía de uso en español: sesiones, asignaturas, bloqueo (con la tarea de
   permisos y cómo quitarla), bienestar, objetivos, logros, dashboard, privacidad, migración
   desde la v1
   - _Requisitos: 17.5, 20.6_
+  - _Nota: README.md (resumen, instalación, `config.json` completo) y GUIA.md (uso paso a
+    paso, permiso del hosts y cómo quitarlo a mano, logros, problemas frecuentes)._
 
 ### Fase 9 — Idiomas
 
