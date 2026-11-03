@@ -137,6 +137,9 @@
   .row .help { display: block; margin-top: 2px; color: var(--text-3); font-size: 13px; }
   .row .error { grid-column: 1 / -1; margin-top: -2px; color: var(--danger); font-size: 13px; }
   .row .error:empty { display: none; }
+  .card.off > .row, .card.off > h2 { opacity: .5; }  /* su interruptor general está apagado */
+  .requires { margin: 12px 20px 0; padding: 10px 12px; border-radius: 10px; font-size: 13px;
+              color: var(--text-2); background: var(--surface-2); border: 1px solid var(--border); }
 
   :focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 
@@ -372,15 +375,15 @@ const SECTIONS = [
     { rows: [
       { key: "blocking_enabled", type: "switch", help: "Solo durante las sesiones de estudio." },
     ]},
-    { title: "Programas", rows: [
+    { title: "Programas", requires: "blocking_enabled", rows: [
       { key: "blocked_apps", type: "chips", stack: true, pick: true, placeholder: "discord.exe…",
         help: "Se cierran si los abres durante una sesión. Los del sistema nunca se tocan." },
       { key: "check_seconds", type: "number", unit: "s", step: "1", help: "Cada cuánto se comprueba." },
     ]},
-    { title: "Webs", rows: [
+    { title: "Webs", requires: "blocking_enabled", rows: [
       { key: "block_websites", type: "switch", help: "Necesita el permiso de abajo (Windows lo pide una sola vez)." },
       { key: "blocked_websites", type: "chips", stack: true, placeholder: "reddit.com…",
-        help: "Dominios; bloquea también www., m. y mobile." },
+        help: "Dominios; bloquea también www., m. y mobile. Una pestaña que ya estaba abierta puede seguir cargando un par de minutos (el navegador reutiliza la conexión): ciérrala y vuelve a abrirla." },
     ]},
     { title: "Permiso para bloquear webs", custom: "permission" },
   ]},
@@ -388,17 +391,17 @@ const SECTIONS = [
     { rows: [
       { key: "wellness_enabled", type: "switch", help: "Nunca salen con No molestar activo." },
     ]},
-    { title: "Vista (regla 20-20-20)", rows: [
+    { title: "Vista (regla 20-20-20)", requires: "wellness_enabled", rows: [
       { key: "eye_enabled", type: "switch" },
       { key: "eye_minutes", type: "slider", unit: "min", limits: "eye_minutes", step: "5" },
       { key: "eye_snooze_minutes", type: "number", unit: "min", step: "1" },
     ]},
-    { title: "Postura", rows: [
+    { title: "Postura", requires: "wellness_enabled", rows: [
       { key: "posture_enabled", type: "switch" },
       { key: "posture_minutes", type: "slider", unit: "min", limits: "posture_minutes", step: "5" },
       { key: "posture_snooze_minutes", type: "number", unit: "min", step: "1" },
     ]},
-    { title: "Agua", rows: [
+    { title: "Agua", requires: "wellness_enabled", rows: [
       { key: "hydration_enabled", type: "switch" },
       { key: "hydration_minutes", type: "slider", unit: "min", limits: "hydration_minutes", step: "5" },
       { key: "hydration_snooze_minutes", type: "number", unit: "min", step: "1" },
@@ -515,8 +518,24 @@ function confirmBox(title, text, yes, no) {
 }
 
 // ---- controles ----------------------------------------------------------------------------
+// Encender algo de una sección con su interruptor general apagado lo enciende también: si no,
+// parece activado pero no hace nada (p. ej. una web en la lista con «Bloquear distracciones» off).
+const MASTER_OF = { block_websites: ["blocking_enabled"],
+                    blocked_websites: ["blocking_enabled", "block_websites"],
+                    blocked_apps: ["blocking_enabled"], eye_enabled: ["wellness_enabled"],
+                    posture_enabled: ["wellness_enabled"], hydration_enabled: ["wellness_enabled"] };
+const MASTERS = new Set(Object.values(MASTER_OF).flat());
+
 function set(key, value, rerender) {
+  const before = S.form[key];
   S.form[key] = value;
+  const turnedOn = value === true || (Array.isArray(value) && value.length > (before || []).length);
+  const off = turnedOn ? (MASTER_OF[key] || []).filter(m => !S.form[m]) : [];
+  if (off.length) {
+    for (const m of off) S.form[m] = true;
+    rerender = true;
+    toast("He activado " + off.map(m => "«" + label(m) + "»").join(" y ") + ": sin eso no funcionaría.");
+  }
   if (key === "theme") document.documentElement.dataset.theme = value;  // se ve al momento
   scheduleValidate();
   updateStatus();
@@ -545,7 +564,7 @@ function control(row) {
       const wrap = h("span", { class: "switch" });
       const input = h("input", { type: "checkbox", role: "switch", id: "f-" + key });
       input.checked = !!value;
-      input.addEventListener("change", () => set(key, input.checked, key === "animation_enabled"));
+      input.addEventListener("change", () => set(key, input.checked, key === "animation_enabled" || MASTERS.has(key)));
       wrap.append(input, h("span"));
       return wrap;
     }
@@ -889,8 +908,11 @@ function renderSection(scrollTop) {
   const box = h("section", { class: "section" });
   box.append(h("h1", {}, sec.title), h("p", {}, sec.desc));
   for (const group of sec.groups) {
-    const card = h("div", { class: "card" });
+    const off = group.requires && !S.form[group.requires];
+    const card = h("div", { class: "card" + (off ? " off" : "") });
     if (group.title) card.append(h("h2", {}, group.title));
+    if (off) card.append(h("p", { class: "requires" },
+      "Apagado: enciende «" + label(group.requires) + "» arriba para que funcione."));
     if (group.custom === "preview") card.append(previewCard());
     else if (group.custom === "summary") card.append(...summaryCard());
     else if (group.custom === "subjects") card.append(subjectsCard());

@@ -190,6 +190,17 @@ def test_closed_session_reads_as_none(rig):
     assert rig.last.video == NONE
 
 
+def test_session_without_playback_info_reads_as_none(rig, monkeypatch):
+    """Al cerrar una pestaña, Windows puede dar None en vez del estado (antes: AttributeError
+    en refresh() y ese cambio se perdía)."""
+    chrome = rig.smtc.add_session("chrome.exe", PLAYING)
+    rig.smtc.add_session("Spotify.exe", PAUSED)
+    rig.start()
+    monkeypatch.setattr(chrome, "get_playback_info", lambda: None)
+    rig.watcher.refresh()
+    assert rig.last.video == NONE and rig.last.spotify == S_PAUSED
+
+
 # ---- eventos de Windows ------------------------------------------------------------------
 def test_status_changes_arrive_through_events(rig):
     chrome = rig.smtc.add_session("chrome.exe", PAUSED)

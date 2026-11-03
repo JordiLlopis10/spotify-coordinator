@@ -32,3 +32,22 @@ def _tk_init_with_retry(self, *args, **kwargs):
 
 
 _tk.Tk.__init__ = _tk_init_with_retry
+
+
+# ---- nunca la tarea real del hosts -------------------------------------------------------------
+# La tarea SpotifyCoordinator-Hosts (si la instalaste) cambia el hosts del sistema con privilegios
+# y lee el blocking_request.json de la app de verdad. Un test que la lanzara tocaría tu bloqueo
+# real: aquí falla en vez de hacerlo. Los tests de la tarea usan una tarea propia, con otro nombre.
+import distraction_blocker as _db
+
+_real_schtasks = _db._schtasks
+_REAL_TASK = _db.TASK_NAME  # el de verdad (algún test cambia TASK_NAME por uno que no existe)
+
+
+def _schtasks_without_the_real_task(*args):
+    if "/Run" in args and _REAL_TASK in args:
+        raise AssertionError("un test intentó lanzar la tarea real del hosts")
+    return _real_schtasks(*args)
+
+
+_db._schtasks = _schtasks_without_the_real_task

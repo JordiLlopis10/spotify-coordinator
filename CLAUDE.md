@@ -168,6 +168,9 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
     `tick()` en cada vuelta; `status` (StudyStatus inmutable) lo lee la bandeja. «Ahora no»
     vale hasta que la clase desaparezca 5 min. El hosts se aplica/quita en un hilo (tarda); al
     salir, `shutdown()` lo quita esperando. Asignaturas nuevas del diálogo -> config.json.
+  - settings.html: encender algo de Bloqueo o Bienestar (una web, un programa, «Bloquear
+    webs», un recordatorio) con su interruptor general apagado lo enciende también y lo
+    avisa (`MASTER_OF`); con el general apagado, sus tarjetas salen atenuadas con una nota.
   - `study_dialogs.py`: elegir asignatura (cuenta atrás), recordatorio (esquina contraria al
     botón, sin robar el foco), resumen y continuar sesión; todo sobre `dnd_dialogs.Card`.
   - Bandeja con estudio: gris sin sesión, verde estudiando, amarillo recordatorio o DND;
@@ -214,6 +217,10 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
   sustituidos, reloj de main adelantable y atajos Ctrl+Alt+Shift+F22/F23 (no chocan con la copia
   real de la app, que tiene Ctrl+Alt+S). `test_dashboard_render.py` (marca `visual`): abre el
   dashboard en Chrome headless y falla con cualquier mensaje de consola. `test_v1_compat.py`:
+  `test_settings_page.py` (marca `visual`): settings.html en Chrome headless con un API de
+  pywebview simulado (datos reales de `load()`). `conftest.py` impide lanzar la tarea real
+  `SpotifyCoordinator-Hosts` (tocaría el bloqueo de verdad); las apps de `test_e2e.py` ven
+  la tarea como no instalada.
   `tests/fixtures/v1` (config.json, events.json y stats.db escritos por el código de la v1,
   commit b81662f) siguen funcionando sin cambios (por eso el .gitignore ancla `/events.json`).
 
@@ -222,7 +229,7 @@ Flujo: eventos WinRT (otros hilos) → `call_soon_threadsafe` → `MediaWatcher.
 
 ## Comandos
 ```powershell
-.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 771 a 03/11/2026)
+.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 775 a 03/11/2026)
 .\.venv\Scripts\python -m pytest -q -m "not visual and not e2e"   # rápido
 .\.venv\Scripts\python -m pytest -q --cov    # cobertura (.coveragerc)
 .\run.bat --debug                            # ejecutar con logs detallados

@@ -102,6 +102,15 @@ class RunningApp:
         for name, seen in (("SystemTrayIcon", self.trays), ("ButtonUI", self.buttons),
                            ("ConfigGUI", self.guis)):
             monkeypatch.setattr(main, name, self._recording(getattr(main, name), seen))
+        # el bloqueo de webs de la app de prueba no mira el hosts ni la tarea del sistema (que
+        # pueden ser los de tu bloqueo de verdad): para ella no hay tarea ni sección en el hosts
+        real_coordinator = main.StudyCoordinator
+
+        def coordinator(*args, **kwargs):
+            kwargs.setdefault("hosts_task_installed", lambda: False)
+            kwargs.setdefault("hosts_section_present", lambda: False)
+            return real_coordinator(*args, **kwargs)
+        monkeypatch.setattr(main, "StudyCoordinator", coordinator)
         self.error = None
         self.expected_errors = []  # trozos de mensajes de ERROR que el test provoca a propósito
         self.thread = threading.Thread(target=self._run, name="app-main")

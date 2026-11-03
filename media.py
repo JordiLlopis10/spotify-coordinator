@@ -89,10 +89,12 @@ def _state(session: Session | None) -> str:
     if session is None:
         return NONE
     try:
-        status = session.get_playback_info().playback_status
+        info = session.get_playback_info()
     except OSError:  # la sesión desapareció entre medias
         return NONE
-    return PLAYING if status == Status.PLAYING else PAUSED
+    if info is None:  # se está cerrando (p. ej. al cerrar la pestaña): Windows da None
+        return NONE
+    return PLAYING if info.playback_status == Status.PLAYING else PAUSED
 
 
 class MediaWatcher:
