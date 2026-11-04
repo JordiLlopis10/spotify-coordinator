@@ -25,6 +25,7 @@ from controller import Actions, Controller
 from dnd_dialogs import ASK, PRESETS, ask_and_enable
 from dnd_manager import STATE_PATH, DoNotDisturbManager
 from dnd_state import DoNotDisturbMode
+from fullscreen import fullscreen_app
 from distraction_blocker import REQUEST_FILE, RESULT_FILE, HostsBlocker
 from hotkeys import HotkeyManager, format_hotkey
 from media import MediaWatcher
@@ -294,6 +295,10 @@ async def amain(files: AppFiles = AppFiles()) -> None:
             tray.refresh()  # el menú de asignaturas sale de la configuración
         watcher.refresh()
 
+    def in_fullscreen_app() -> bool:
+        """¿Un juego a pantalla completa delante? Entonces no sale ninguna ventana encima."""
+        return fullscreen_app(platforms.exe_for_app_id(app) for app in cfg.video_apps)
+
     # ---- núcleo -------------------------------------------------------------------
     controller: Controller
     watcher: MediaWatcher
@@ -332,7 +337,7 @@ async def amain(files: AppFiles = AppFiles()) -> None:
         play_spotify=watcher.play_spotify,
         log_event=stats.log_event,
         video_ended=dnd.on_video_stopped,
-    ), is_dnd_active=lambda: dnd.is_active(time.time()))
+    ), is_dnd_active=lambda: dnd.is_active(time.time()) or in_fullscreen_app())
 
     # ---- asistente de estudio (v2.0) -----------------------------------------------------
     reminder_card: list = []  # aviso de descanso visible (solo se toca en el hilo de Tk)
@@ -388,6 +393,7 @@ async def amain(files: AppFiles = AppFiles()) -> None:
         post=loop.call_soon_threadsafe,
         clock=lambda: time.time(),
         is_dnd_active=lambda: dnd.is_active(time.time()),
+        is_busy=lambda: in_fullscreen_app(),
         manager=StudySessionManager(stats.log_event, cfg.study, files.study_state),
         hosts=HostsBlocker(files.blocking_request, files.blocking_result),
         on_new_subject=remember_subject,

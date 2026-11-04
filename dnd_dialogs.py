@@ -6,6 +6,7 @@ el error se explica dentro del propio diálogo).
 """
 from __future__ import annotations
 
+import ctypes
 import re
 import time
 import tkinter as tk
@@ -19,6 +20,9 @@ from i18n import N_, _
 
 TITLE = N_("No molestar")
 DEFAULT_MINUTES = 45
+GA_ROOT = 2
+GWL_EXSTYLE = -20
+WS_EX_NOACTIVATE = 0x08000000
 MINUTE_PRESETS = [("15 min", "15"), ("30 min", "30"), ("45 min", "45"), ("1 h", "60"),
                   ("1 h 30", "90"), ("2 h", "120")]
 
@@ -82,6 +86,22 @@ def ask_until_time(parent: tk.Misc, now: float, theme: str = "dark") -> str | No
     return prompt(parent, question=_("¿Hasta qué hora?"), initial=hours[0],
                   presets=[(h, h) for h in hours], parse=normalize_hhmm, theme=theme,
                   error=_("Escribe la hora como HH:MM, por ejemplo 18:30."))
+
+
+def never_activate(win: tk.Misc) -> None:
+    """Que la ventana no se active nunca, ni al pulsarla: los avisos solo tienen botones, y
+    activarlos le quitaría el foco a lo que estés usando (un juego se iría al escritorio)."""
+    user32 = ctypes.windll.user32
+    user32.GetAncestor.restype = ctypes.c_void_p
+    user32.GetAncestor.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+    user32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
+    user32.GetWindowLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    user32.SetWindowLongPtrW.restype = ctypes.c_ssize_t
+    user32.SetWindowLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_ssize_t]
+    win.update_idletasks()
+    hwnd = user32.GetAncestor(win.winfo_id(), GA_ROOT)
+    user32.SetWindowLongPtrW(hwnd, GWL_EXSTYLE,
+                             user32.GetWindowLongPtrW(hwnd, GWL_EXSTYLE) | WS_EX_NOACTIVATE)
 
 
 class Card:
@@ -185,6 +205,8 @@ class Card:
         win.lift()
         if focus:
             win.focus_force()
+        else:
+            never_activate(win)
 
 
 def prompt(parent: tk.Misc, *, question: str, initial: str, presets: list[tuple[str, str]],

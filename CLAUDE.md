@@ -202,6 +202,12 @@ Uso real: ver clases de un máster en Chrome sin pelearse con la música.
   AppUserModelID propio registrado en HKCU, `app.ico`/`app.png` (generados), icono en las
   ventanas Tk y en la de pywebview (`window.native.Icon`), y `show_toast()` (notificación
   WinRT): los avisos clásicos de Shell_NotifyIcon salen siempre como «Python».
+- `fullscreen.py` — `fullscreen_app(ignore)`: juego o programa a pantalla completa delante
+  (`SHQueryUserNotificationState`; detecta también «sin bordes»), sin contar los navegadores de
+  `video_apps`. main.py lo suma a `is_dnd_active` del controlador y lo pasa como `is_busy` al
+  coordinador: ninguna ventana sale encima de un juego. Los avisos con `focus=False` llevan
+  `WS_EX_NOACTIVATE` (`dnd_dialogs.never_activate`): sin eso, pulsar uno sacaba del juego (se
+  reprodujo con un clic real; Rocket League, en pantalla completa sin bordes).
 - `i18n.py` — español e inglés al estilo gettext: `_("texto en español")` devuelve la
   traducción de `locales/en.json` (o el mismo texto); `N_()` marca constantes que se traducen
   al mostrarlas; `plural(n, "{n} día", "{n} días")`; huecos con nombre y `.format()`, nunca
@@ -251,7 +257,7 @@ Flujo: eventos WinRT (otros hilos) → `call_soon_threadsafe` → `MediaWatcher.
 
 ## Comandos
 ```powershell
-.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 810 a 03/11/2026, cobertura 94 %)
+.\.venv\Scripts\python -m pytest -q          # tests (deben pasar todos: 829 a 04/11/2026, cobertura 94 %)
 .\.venv\Scripts\python -m pytest -q -m "not visual and not e2e"   # rápido
 .\.venv\Scripts\python -m pytest -q --cov    # cobertura (.coveragerc)
 .\run.bat --debug                            # ejecutar con logs detallados

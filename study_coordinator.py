@@ -27,6 +27,7 @@ from platforms import DESKTOP_MEETINGS, Platform, exe_for_app_id, window_titles
 from statistics_manager import EventType, StatisticsManager
 from study_session import SessionSummary, StudySession, StudySessionManager
 from study_stats import SessionRecord, aggregate_study, history_items, weekly_subject_minutes
+from system_tray import format_minutes
 from wellness import Reminder, WellnessMonitor
 
 log = logging.getLogger("study")
@@ -79,6 +80,7 @@ class StudyCoordinator:
                  post: Callable[[Callable[[], None]], None], *,
                  clock: Callable[[], float] = time.time,
                  is_dnd_active: Callable[[], bool] = lambda: False,
+                 is_busy: Callable[[], bool] = lambda: False,
                  manager: StudySessionManager | None = None,
                  app_blocker: AppBlocker | None = None,
                  hosts: HostsBlocker | None = None,
@@ -88,13 +90,17 @@ class StudyCoordinator:
                  run_in_background: Callable[[Callable[[], None]], None] = _background,
                  on_new_subject: Callable[[str, str], None] = lambda subject, topic: None) -> None:
         """`on_new_subject(asignatura, tema)`: se eligió en el diálogo una asignatura o un tema
-        que no estaba en la configuración (main.py lo guarda en config.json)."""
+        que no estaba en la configuración (main.py lo guarda en config.json).
+        `is_busy()`: hay un juego a pantalla completa delante, y ninguna ventana puede salir
+        encima: los recordatorios esperan, igual que con No molestar, y las preguntas también."""
         self._cfg = cfg
         self._stats = stats
         self._ui = ui
         self._post = post
         self._clock = clock
         self._dnd = is_dnd_active
+        self._busy = is_busy
+        self._resume_pending: StudySession | None = None  # esperando a que acabe el juego
         self._manager = manager or StudySessionManager(stats.log_event, cfg.study)
         self._blocker = app_blocker or AppBlocker(lambda name: post(lambda: self.app_blocked(name)))
         self._hosts = hosts or HostsBlocker()
@@ -103,7 +109,7 @@ class StudyCoordinator:
         self._titles = browser_titles
         self._background = run_in_background
         self._on_new_subject = on_new_subject
-        self._wellness = WellnessMonitor(cfg.wellness, is_dnd_active)
+        self._wellness = WellnessMonitor(cfg.wellness, lambda: is_dnd_active() or is_busy())
         self._asking = False
         self._declined = False
         self._last_educational = 0.0
@@ -192,7 +198,8 @@ class StudyCoordinator:
         self._refresh_history()
         self._day = datetime.fromtimestamp(now).date().isoformat()
         if old is not None and self.enabled:
-            self._ui.ask_resume(old, lambda yes: self._post(lambda: self._resume(old, yes)))
+            self._resume_pending = old
+            self._ask_resume()
         if self._manager.active is None and self._section_present():
             self._remove_hosts()
         self._check_broken_streak(now)
@@ -242,7 +249,8 @@ class StudyCoordinator:
             if educational:
                 self._manager.touch(now)
             return
-        if educational and self._cfg.study.auto_start and not self._asking and not self._declined:
+        if (educational and self._cfg.study.auto_start and not self._asking and not self._declined
+                and not self._busy()):
             self._ask_subject(platform)
 
     def _ask_subject(self, platform: Platform) -> None:
@@ -310,7 +318,10 @@ class StudyCoordinator:
             record.focus_score, record.app_distractions, record.website_distractions,
             record.breaks_done, record.breaks_missed, self._today_minutes(now),
             self._cfg.goals.daily_minutes, tuple(a.title for a in fresh))
-        if show_summary:
+        if show_summary and self._busy():  # el aviso de Windows no sale encima del juego
+            self._ui.notify(_("Sesión terminada"), _("{duration} de estudio").format(
+                duration=format_minutes(max(1, round(summary.minutes)))))
+        elif show_summary:
             self._ui.show_summary(summary)
         self._publish(now, force=True)
         return summary
@@ -385,7 +396,17 @@ class StudyCoordinator:
         self._manager.record_break(kind, outcome)
         self._publish(self._clock(), force=True)
 
+    def _ask_resume(self) -> None:
+        old = self._resume_pending
+        if old is not None and not self._busy():
+            self._resume_pending = None
+            self._ui.ask_resume(old, lambda yes: self._post(lambda: self._resume(old, yes)))
+
     def _tick_wellness(self, now: float) -> None:
+        if self._wellness.pending is not None and self._busy():
+            self._wellness.withdraw()  # empezó un juego con el aviso en pantalla: vuelve después
+            self._ui.hide_reminder()
+            self._publish(now, force=True)
         tick = self._wellness.tick(now)
         if tick.missed is not None:
             self._manager.record_break(tick.missed, "missed")
@@ -447,6 +468,7 @@ class StudyCoordinator:
             self._refresh_history()
             self._check_broken_streak(now)
             self._publish(now, force=True)
+        self._ask_resume()
         session = self._manager.active
         if session is None:
             self._publish(now)

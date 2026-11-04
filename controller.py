@@ -39,7 +39,8 @@ class Actions:
 class Controller:
     def __init__(self, cfg: Config, actions: Actions,
                  is_dnd_active: Callable[[], bool] = lambda: False) -> None:
-        """`is_dnd_active()`: modo "No molestar" activo -> no se ofrece el botón."""
+        """`is_dnd_active()`: modo "No molestar" activo, o un juego a pantalla completa -> no se
+        ofrece el botón."""
         self._cfg = cfg
         self._act = actions
         self._dnd = is_dnd_active

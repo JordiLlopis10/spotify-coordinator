@@ -90,6 +90,8 @@ class RunningApp:
         for name in ("showinfo", "showwarning"):
             monkeypatch.setattr(main.messagebox, name, lambda title, text, _n=name, **kw:
                                 self.dialogs.append((_n, title, text)))
+        # un juego abierto en el PC que pasa los tests no debe cambiar lo que hacen
+        monkeypatch.setattr(main, "fullscreen_app", lambda ignore=(): False)
         self.notices = []  # notificaciones de la bandeja (aunque estén desactivadas)
         monkeypatch.setattr(main, "show_toast", lambda title, message: True)  # nada en pantalla
         real_notify = main.SystemTrayIcon.show_notification
@@ -721,3 +723,26 @@ def test_session_survives_an_app_crash(make_app, monkeypatch):
     second.offset[0] += 5 * 60
     end_session_from_tray(second, "Terminar sesión (Desarrollo con IA · 5 min)")
     wait_for(lambda: len(session_records(main_stats_events(second))) == 2, what="la sesión nueva")
+
+
+def test_no_button_over_a_fullscreen_game(make_app, monkeypatch):
+    """Con un juego a pantalla completa Spotify se pausa igual, pero el botón espera a que acabe."""
+    playing, asked = [True], []
+
+    def in_game(ignore=()):
+        asked.append(set(ignore))
+        return playing[0]
+
+    app = make_app()
+    monkeypatch.setattr(main, "fullscreen_app", in_game)
+    spotify = app.smtc.add_session("Spotify.exe", PLAYING, title="Canción", artist="Grupo")
+    chrome = app.smtc.add_session("chrome.exe", PAUSED)
+    app.start()
+    chrome.set_status(PLAYING)
+    wait_for(lambda: spotify.status == PAUSED, what="que Spotify se pause igualmente")
+    chrome.set_status(PAUSED)
+    time.sleep(2.5)  # más que wait + debounce
+    assert not app.button_visible()
+    assert "chrome.exe" in asked[-1]  # el navegador no cuenta: ahí el botón hace falta
+    playing[0] = False
+    app.harness.wait_shown(timeout=5)

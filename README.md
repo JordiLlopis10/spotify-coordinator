@@ -57,6 +57,8 @@ avisa de que está en la bandeja. Para cerrarla: icono de la bandeja → **Salir
 - **No molestar**: sin botón durante un rato (hasta que termine el vídeo, 15/30/60 min, otra
   duración u hora). Desde la bandeja, con clic derecho en el botón o con un atajo. Sobrevive a
   reiniciar la app.
+- **Juegos**: con un juego u otro programa a pantalla completa delante no sale ninguna ventana
+  encima; los avisos esperan a que termines (los navegadores no cuentan).
 - **Idioma**: español o inglés en toda la app (bandeja, avisos, ventanas y dashboard). Por
   defecto, el de Windows; se cambia en Configuración → General → Idioma, sin reiniciar.
 - **Configuración**: Ctrl+Alt+S o bandeja → Configuración…, con el mismo estilo que el

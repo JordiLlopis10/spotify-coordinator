@@ -105,6 +105,10 @@ class WellnessMonitor:
         self._pending = Reminder(kind, title, advice, now, self._settings.snooze(kind))
         return Tick(show=self._pending)
 
+    def withdraw(self) -> None:
+        """Retira el aviso que está en pantalla sin contarlo: vuelve a salir cuando se pueda."""
+        self._pending = None
+
     def answer(self, kind: str, outcome: str, now: float) -> None:
         """"done" o "missed" -> el siguiente en un intervalo; "snoozed" -> en `snooze` minutos."""
         if outcome not in OUTCOMES:

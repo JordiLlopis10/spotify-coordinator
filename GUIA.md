@@ -15,6 +15,7 @@ estadísticas). Para instalarla y para la referencia de `config.json`, mira el
 - [El dashboard](#el-dashboard)
 - [Privacidad y tus datos](#privacidad-y-tus-datos)
 - [Si vienes de la v1](#si-vienes-de-la-v1)
+- [Juegos y pantalla completa](#juegos-y-pantalla-completa)
 - [Idioma](#idioma)
 - [Problemas frecuentes](#problemas-frecuentes)
 
@@ -203,6 +204,8 @@ quitarte el foco:
 - **Posponer N min**: vuelve a salir en esos minutos (5, 10 o 15 por defecto).
 - Sin respuesta en 2 minutos, se va solo y cuenta como no hecho.
 - Con **No molestar** activo no salen: esperan a que lo quites.
+- Con un **juego u otro programa a pantalla completa** tampoco: esperan a que termines o salgas
+  de él (ver [Juegos](#juegos-y-pantalla-completa)).
 
 Cada tipo se enciende y se ajusta por separado; **Recordatorios de descanso** los apaga todos.
 
@@ -320,6 +323,23 @@ tal cual: no se migra ni se reescribe nada. Las opciones nuevas toman su valor p
 el asistente de estudio empieza **apagado**: la app se comporta igual que antes hasta que lo
 enciendas. Los datos de estudio se añaden a los mismos ficheros y no cambian tus estadísticas
 de Spotify.
+
+---
+
+## Juegos y pantalla completa
+
+Mientras haya delante un juego u otro programa a pantalla completa, también en «pantalla
+completa sin bordes», la app no saca ninguna ventana encima:
+
+- los recordatorios y el botón de Spotify esperan, y salen al terminar o al salir del juego;
+- si detecta una clase, no pregunta la asignatura hasta entonces;
+- si una sesión termina, el resumen llega como aviso de Windows.
+
+Spotify se sigue pausando igual. Los navegadores no cuentan: con un vídeo a pantalla completa,
+el botón sale como siempre.
+
+Además, los recordatorios nunca se activan, ni siquiera al pulsarlos: puedes contestarlos sin que
+el programa que estés usando pierda el foco.
 
 ---
 

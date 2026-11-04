@@ -56,6 +56,8 @@ tells you it's in the tray. To close it: tray icon → **Exit**.
 - **Do not disturb**: no button for a while (until the video ends, 15/30/60 min, another length
   or until a time). From the tray, by right-clicking the button or with a shortcut. It survives
   restarting the app.
+- **Games**: while a game or another full-screen program is in front, no window appears on top
+  of it; notices wait until you finish (browsers don't count).
 - **Language**: Spanish or English across the whole app (tray, notifications, windows and
   dashboard). By default, the Windows language; change it in Settings → General → Language,
   without restarting.

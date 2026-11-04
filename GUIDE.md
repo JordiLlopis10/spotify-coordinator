@@ -15,6 +15,7 @@ For installation and the `config.json` reference, see the [README](README.en.md)
 - [The dashboard](#the-dashboard)
 - [Privacy and your data](#privacy-and-your-data)
 - [Coming from v1](#coming-from-v1)
+- [Games and full screen](#games-and-full-screen)
 - [Language](#language)
 - [Troubleshooting](#troubleshooting)
 
@@ -204,6 +205,8 @@ stealing focus:
 - **Snooze N min**: it comes back after those minutes (5, 10 or 15 by default).
 - With no answer within 2 minutes, it goes away and counts as skipped.
 - While **Do not disturb** is on they don't appear: they wait until you turn it off.
+- They don't appear over a **game or another full-screen program** either: they wait until you
+  finish or leave it (see [Games](#games-and-full-screen)).
 
 Each kind is turned on and adjusted separately; **Break reminders** turns them all off.
 
@@ -319,6 +322,23 @@ Your `config.json`, your statistics (`events.json`, `stats.db`) and Do not distu
 as they are: nothing is migrated or rewritten. New options take their default values and the
 study assistant starts **off**: the app behaves as before until you turn it on. Study data is
 added to the same files and doesn't change your Spotify statistics.
+
+---
+
+## Games and full screen
+
+While a game or another full-screen program is in front, including “borderless full screen”, the
+app doesn't show any window on top of it:
+
+- reminders and the Spotify button wait, and appear when you finish or leave the game;
+- if a class is detected, it doesn't ask for the subject until then;
+- if a session ends, the summary arrives as a Windows notification.
+
+Spotify still pauses as usual. Browsers don't count: with a full-screen video, the button appears
+as always.
+
+Also, reminders never activate, even when you click them: you can answer them without the
+program you're using losing focus.
 
 ---
 

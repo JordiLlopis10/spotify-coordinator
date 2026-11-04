@@ -76,6 +76,7 @@ class Rig:
     def __init__(self, tmp, cfg=None, installed=True, section=False, hosts_ok=True):
         self.now = T0
         self.dnd = False
+        self.busy = False  # un juego a pantalla completa delante
         self.titles = []
         self.stats = StatisticsManager(tmp / "events.json", tmp / "stats.db", clock=lambda: self.now)
         self.state = tmp / "study_state.json"
@@ -87,7 +88,7 @@ class Rig:
     def make(self, installed=True, section=False):
         return StudyCoordinator(
             self.cfg, self.stats, self.fake.ui(), post=lambda fn: fn(), clock=lambda: self.now,
-            is_dnd_active=lambda: self.dnd,
+            is_dnd_active=lambda: self.dnd, is_busy=lambda: self.busy,
             manager=StudySessionManager(self.stats.log_event, self.cfg.study, self.state),
             app_blocker=self.blocker, hosts=self.hosts, hosts_task_installed=lambda: installed,
             hosts_section_present=lambda: section, browser_titles=lambda exes: list(self.titles),
